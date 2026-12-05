@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:classkhata/core/database/app_database.dart';
+import 'package:classkhata/features/licensing/data/hardware_identity.dart';
 import 'package:classkhata/features/licensing/data/licensing_repository_impl.dart';
 import 'package:classkhata/features/licensing/domain/entities/license_entities.dart';
+import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -165,6 +166,59 @@ void main() {
       expect(res.isFailure, isTrue);
       final msg = res.fold(onSuccess: (_) => '', onFailure: (f) => f.message);
       expect(msg, contains('Cryptographic verification failed'));
+    });
+
+    test('HardwareIdentity.getMachineId generates a formatted Device ID for host OS', () {
+      final deviceId = HardwareIdentity.getMachineId();
+      expect(deviceId, matches(RegExp(r'^CK-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$')));
+    });
+
+    test('Preserves original expired 7-day trial across database wipe/reset using secondary anchor', () async {
+      final repo1 = LicensingRepositoryImpl(
+        db,
+        mockMachineId: mockMid,
+        overrideStorageDir: tempDir,
+      );
+      final startTime = DateTime(2026, 11, 1);
+      final initial = (await repo1.getLicenseInfo(overrideNow: startTime)).valueOrThrow;
+      expect(initial.status, equals(LicenseStatus.trial));
+      expect(initial.daysRemaining, equals(7));
+
+      // Simulate user deleting / resetting the database cleanly, opening a brand new DB
+      final freshDb = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(() async => freshDb.close());
+      final repo2 = LicensingRepositoryImpl(
+        freshDb,
+        mockMachineId: mockMid,
+        overrideStorageDir: tempDir,
+      );
+
+      // 8 days later on a wiped DB MUST remain expired, NOT reset to another 7-day trial
+      final afterExpiry = (await repo2.getLicenseInfo(
+        overrideNow: startTime.add(const Duration(days: 8)),
+      ))
+          .valueOrThrow;
+      expect(afterExpiry.status, equals(LicenseStatus.expired));
+      expect(afterExpiry.isReadonly, isTrue);
+      expect(afterExpiry.daysRemaining, equals(0));
+    });
+
+    test('Seals legacy pre-fix unsigned trial row cleanly without false tamper alert', () async {
+      await db.into(db.licenseStateTable).insert(
+            LicenseStateTableCompanion.insert(
+              status: 'trial',
+              trialStartedAt: Value(DateTime.now()),
+            ),
+          );
+
+      final repo = LicensingRepositoryImpl(
+        db,
+        mockMachineId: mockMid,
+        overrideStorageDir: tempDir,
+      );
+      final info = (await repo.getLicenseInfo()).valueOrThrow;
+      expect(info.status, equals(LicenseStatus.trial));
+      expect(info.daysRemaining, equals(7));
     });
   });
 }

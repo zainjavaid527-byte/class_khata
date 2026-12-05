@@ -17,6 +17,7 @@ import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/backup/presentation/providers/backup_providers.dart';
 import '../../features/fees/presentation/widgets/fee_collection_wizard.dart';
 import '../../features/licensing/presentation/widgets/license_banner.dart';
+import '../../features/licensing/presentation/widgets/license_gate.dart';
 import '../../features/settings/presentation/providers/settings_providers.dart';
 import '../../features/students/presentation/widgets/student_form_dialog.dart';
 import '../widgets/global_search_dialog.dart';
@@ -52,7 +53,8 @@ class AppShell extends ConsumerWidget {
       return const _LockScreen();
     }
 
-    return Shortcuts(
+    return LicenseGate(
+      child: Shortcuts(
       shortcuts: <ShortcutActivator, Intent>{
         LogicalKeySet(LogicalKeyboardKey.control, LogicalKeyboardKey.keyN): const _NewStudentIntent(),
         LogicalKeySet(LogicalKeyboardKey.control, LogicalKeyboardKey.keyF): const _CollectFeeIntent(),
@@ -69,25 +71,60 @@ class AppShell extends ConsumerWidget {
             ),
           ),
           _HelpShortcutsIntent: CallbackAction<_HelpShortcutsIntent>(
-            onInvoke: (_) => _showShortcutsHelp(context),
+            onInvoke: (_) => _openHelpCenter(context),
           ),
           _NewStudentIntent: CallbackAction<_NewStudentIntent>(
-            onInvoke: (_) => showDialog<bool>(
-              context: context,
-              builder: (_) => const StudentFormDialog(),
-            ),
+            onInvoke: (_) {
+              final user = ref.read(authSessionNotifierProvider);
+              if (user == null || !user.permissions.contains(Permission.studentsEdit)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Access denied: requires Student Edit permission.'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return null;
+              }
+              return showDialog<bool>(
+                context: context,
+                builder: (_) => const StudentFormDialog(),
+              );
+            },
           ),
           _CollectFeeIntent: CallbackAction<_CollectFeeIntent>(
-            onInvoke: (_) => showDialog<bool>(
-              context: context,
-              builder: (_) => const FeeCollectionWizard(),
-            ),
+            onInvoke: (_) {
+              final user = ref.read(authSessionNotifierProvider);
+              if (user == null || !user.permissions.contains(Permission.feesCollect)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Access denied: requires Fee Collection permission.'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return null;
+              }
+              return showDialog<bool>(
+                context: context,
+                builder: (_) => const FeeCollectionWizard(),
+              );
+            },
           ),
           _TriggerBackupIntent: CallbackAction<_TriggerBackupIntent>(
             onInvoke: (_) async {
               final user = ref.read(authSessionNotifierProvider);
+              if (user == null || !user.permissions.contains(Permission.backupCreate)) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Access denied: requires Backup Create permission.'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+                return null;
+              }
               final repo = ref.read(backupRepositoryProvider);
-              final res = await repo.createBackup(type: 'manual', createdBy: user?.id ?? 1);
+              final res = await repo.createBackup(type: 'manual', createdBy: user.id);
               if (context.mounted) {
                 res.fold(
                   onSuccess: (meta) => ScaffoldMessenger.of(context).showSnackBar(
@@ -125,6 +162,7 @@ class AppShell extends ConsumerWidget {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -187,10 +225,10 @@ class AppShell extends ConsumerWidget {
             ),
           ),
           Tooltip(
-            message: 'Shortcuts Help (F1)',
+            message: 'Help & Shortcuts Training (F1)',
             child: IconButton(
               icon: Icon(Icons.help_outline, size: 18, color: textMutedColor),
-              onPressed: () => _showShortcutsHelp(context),
+              onPressed: () => _openHelpCenter(context),
             ),
           ),
         ],
@@ -235,6 +273,15 @@ class AppShell extends ConsumerWidget {
       loading: () => const SizedBox.shrink(),
       error: (_, __) => const SizedBox.shrink(),
     );
+  }
+
+  void _openHelpCenter(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.go('/help');
+    } else {
+      _showShortcutsHelp(context);
+    }
   }
 
   void _showShortcutsHelp(BuildContext context) {
@@ -437,6 +484,13 @@ class _Sidebar extends ConsumerWidget {
 
           const Spacer(),
           Divider(height: 1, color: borderColor),
+
+          _NavItem(
+            icon: Icons.help_center_outlined,
+            label: 'Help & Shortcuts',
+            route: '/help',
+            isActive: location.startsWith('/help'),
+          ),
 
           // Settings at the bottom (Admin or Settings permission)
           if (currentUser == null || currentUser.role == AppRole.admin || currentUser.permissions.contains(Permission.settingsEdit))

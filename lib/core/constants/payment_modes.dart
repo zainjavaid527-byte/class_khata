@@ -27,6 +27,10 @@ class PaymentModes {
         return 'JazzCash';
       case 'online':
         return 'Online / Mobile';
+      case 'credit':
+        return 'On Credit (Udhar)';
+      case 'partial_credit':
+        return 'Partial Payment (Udhar)';
       default:
         return mode.toUpperCase();
     }
@@ -48,6 +52,10 @@ class PaymentModes {
         return 'JazzCash';
       case 'online':
         return 'Online / Mobile';
+      case 'credit':
+        return 'On Credit (Udhar)';
+      case 'partial_credit':
+        return 'Partial Payment (Udhar)';
       default:
         return mode.toUpperCase();
     }

@@ -52,12 +52,18 @@ String computeAuditHash({
   String? details,
   required String previousHash,
 }) {
+  // Drift stores DateTimeColumn as whole-second Unix epoch integers by default.
+  // Normalizing to second precision ensures hashes match identically after DB roundtrip.
+  final normalizedCreatedAt = DateTime.fromMillisecondsSinceEpoch(
+    (createdAt.millisecondsSinceEpoch ~/ 1000) * 1000,
+    isUtc: createdAt.isUtc,
+  );
   final payload = jsonEncode({
     'action': action,
     'entityType': entityType,
     'entityId': entityId,
     'userId': userId,
-    'createdAt': createdAt.toIso8601String(),
+    'createdAt': normalizedCreatedAt.toIso8601String(),
     'details': details,
     'previousHash': previousHash,
   });

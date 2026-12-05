@@ -26,7 +26,7 @@ class _QuickAddStaffDialogState extends ConsumerState<QuickAddStaffDialog> {
   final _baseSalaryCtrl = TextEditingController(text: '35000');
   final _allowancesCtrl = TextEditingController(text: '0');
 
-  String _structureType = 'fixed_monthly';
+  String _structureType = 'fixed';
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -222,9 +222,9 @@ class _QuickAddStaffDialogState extends ConsumerState<QuickAddStaffDialog> {
                         isDense: true,
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'fixed_monthly', child: Text('Monthly Fixed')),
-                        DropdownMenuItem(value: 'per_period', child: Text('Per Period')),
-                        DropdownMenuItem(value: 'hourly', child: Text('Hourly')),
+                        DropdownMenuItem(value: 'fixed', child: Text('Monthly Fixed')),
+                        DropdownMenuItem(value: 'per_class', child: Text('Per Class / Period')),
+                        DropdownMenuItem(value: 'per_hour', child: Text('Hourly')),
                       ],
                       onChanged: (val) {
                         if (val != null) setState(() => _structureType = val);

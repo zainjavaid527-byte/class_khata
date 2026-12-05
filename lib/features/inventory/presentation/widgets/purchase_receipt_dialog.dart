@@ -3,11 +3,15 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/printing/pdf_document_service.dart';
+import '../../../../shared/widgets/pdf_print_preview_dialog.dart';
 import '../../../../shared/widgets/primary_button.dart';
+import '../../../settings/presentation/providers/settings_providers.dart';
 import '../../domain/entities/inventory_entities.dart';
 import '../providers/inventory_providers.dart';
 import 'supplier_dialog.dart';
@@ -363,15 +367,74 @@ class PurchaseReceiptDialog extends ConsumerWidget {
               const Divider(height: 24),
 
               // Bottom Actions
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
                 children: [
-                  OutlinedButton(
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: const Text('Copy Summary'),
+                    onPressed: () async {
+                      final effectiveItems = resolvedItems.isNotEmpty
+                          ? resolvedItems
+                          : await ref.read(purchaseItemsProvider(purchase.id).future);
+                      final buf = StringBuffer()
+                        ..writeln('PURCHASE BILL: ${purchase.purchaseNumber}')
+                        ..writeln('Supplier: ${purchase.supplierName}')
+                        ..writeln('Date: $dateStr')
+                        ..writeln('Payment Mode: ${purchase.paymentMode.toUpperCase()}');
+                      if (purchase.invoiceNumber != null && purchase.invoiceNumber!.isNotEmpty) {
+                        buf.writeln('Invoice #: ${purchase.invoiceNumber}');
+                      }
+                      buf.writeln('------------------------------');
+                      for (final it in effectiveItems) {
+                        buf.writeln(
+                            '${it.itemName} x${it.quantity} @ ${it.unitCost.format()} = ${it.totalCost.format()}');
+                      }
+                      buf
+                        ..writeln('------------------------------')
+                        ..writeln('Total: ${purchase.totalAmount.format()}')
+                        ..writeln('Paid: ${purchase.paidAmount.format()}')
+                        ..writeln('Balance Due: ${purchase.balanceDue.format()}');
+                      await Clipboard.setData(ClipboardData(text: buf.toString()));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Purchase summary copied to clipboard!')),
+                        );
+                      }
+                    },
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.print, size: 16),
+                    label: const Text('Print Bill PDF'),
+                    onPressed: () async {
+                      final effectiveItems = resolvedItems.isNotEmpty
+                          ? resolvedItems
+                          : await ref.read(purchaseItemsProvider(purchase.id).future);
+                      final academy = ref.read(academyProfileProvider).valueOrNull;
+                      if (!context.mounted) return;
+                      PdfPrintPreviewDialog.show(
+                        context,
+                        title: 'Purchase Bill - ${purchase.purchaseNumber}',
+                        pdfFileName: 'Purchase-${purchase.purchaseNumber}.pdf',
+                        buildPdf: (format) => PdfDocumentService.generatePurchaseBillPdf(
+                          purchase: purchase,
+                          items: effectiveItems,
+                          academyName: academy?.name ?? 'Academy Store',
+                          academyPhone: academy?.phone,
+                          academyAddress: academy?.address,
+                          format: format,
+                        ),
+                      );
+                    },
+                  ),
+                  TextButton(
                     onPressed: () => Navigator.of(context).pop(),
                     child: const Text('Close'),
                   ),
-                  if (purchase.balanceDue.paisa > 0) ...[
-                    const SizedBox(width: 12),
+                  if (purchase.balanceDue.paisa > 0)
                     PrimaryButton(
                       label: 'Pay Supplier Balance',
                       icon: Icons.payments_outlined,
@@ -390,7 +453,6 @@ class PurchaseReceiptDialog extends ConsumerWidget {
                         }
                       },
                     ),
-                  ],
                 ],
               ),
             ],

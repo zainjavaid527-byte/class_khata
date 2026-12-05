@@ -83,6 +83,7 @@ final studentListVersionProvider = StateProvider<int>((ref) => 0);
 
 /// Future provider querying students according to active filters.
 final studentsListProvider = FutureProvider<List<Student>>((ref) async {
+  ref.watch(studentListVersionProvider);
   final filter = ref.watch(studentFilterProvider);
   final searchUseCase = ref.watch(searchStudentsUseCaseProvider);
   final result = await searchUseCase(

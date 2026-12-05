@@ -1241,7 +1241,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with SingleTickerPr
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Hardware Machine ID:', style: TextStyle(fontSize: 11, color: textMutedColor)),
+                            Text('Device ID (Machine ID):', style: TextStyle(fontSize: 11, color: textMutedColor)),
                             SelectableText(
                               info.machineId,
                               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 1, color: textColor),

@@ -85,14 +85,6 @@ class SetupRepositoryImpl implements SetupRepository {
             keyHash: recoveryKeyHash,
           ),
         );
-
-        // 4. License state (trial)
-        await _dao.insertLicenseState(
-          LicenseStateTableCompanion.insert(
-            status: 'trial',
-            trialStartedAt: Value(DateTime.now()),
-          ),
-        );
       });
 
       await AppLogger.instance.info('Setup complete. Admin user created.');

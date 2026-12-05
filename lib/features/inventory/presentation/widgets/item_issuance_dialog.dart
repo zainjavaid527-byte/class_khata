@@ -72,6 +72,10 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
       setState(() => _errorMessage = 'Please select a student.');
       return;
     }
+    if (_recipientType == 'student' && _chargeVoucher && _selectedFeeVoucherId == null) {
+      setState(() => _errorMessage = 'Please select an open fee voucher to charge.');
+      return;
+    }
     if (_recipientType == 'staff' && _selectedStaffId == null) {
       setState(() => _errorMessage = 'Please select a staff member.');
       return;
@@ -87,7 +91,7 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
     });
 
     final currentUser = ref.read(authSessionNotifierProvider);
-    final userPermissions = currentUser?.permissions ?? Permission.values.toSet();
+    final userPermissions = currentUser?.permissions ?? const <Permission>{};
 
     final useCase = ref.read(issueItemUseCaseProvider);
 
@@ -103,7 +107,7 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
       recipientType: _recipientType,
       studentId: _recipientType == 'student' ? _selectedStudentId : null,
       staffId: _recipientType == 'staff' ? _selectedStaffId : null,
-      feeVoucherId: _chargeVoucher ? _selectedFeeVoucherId : null,
+      feeVoucherId: _recipientType == 'student' && _chargeVoucher ? _selectedFeeVoucherId : null,
       reason: effectiveReason,
       createdBy: currentUser?.id ?? 1,
     );
@@ -118,8 +122,12 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
         ref.invalidate(inventoryMovementsProvider);
         ref.invalidate(stockValuationProvider);
         ref.invalidate(dashboardProfitLossProvider);
-        if (_chargeVoucher) {
+        if (_recipientType == 'student' && _chargeVoucher) {
           ref.invalidate(vouchersListProvider);
+          ref.invalidate(allOpenVouchersProvider);
+          if (_selectedStudentId != null) {
+            ref.invalidate(studentVouchersProvider(_selectedStudentId!));
+          }
           ref.invalidate(dashboardKpisProvider);
         }
         Navigator.of(context).pop(true);
@@ -134,9 +142,9 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
   @override
   Widget build(BuildContext context) {
     final itemsAsync = ref.watch(allInventoryItemsProvider);
-    final studentsAsync = ref.watch(studentsListProvider);
+    final studentsAsync = ref.watch(allStudentsProvider);
     final staffAsync = ref.watch(staffListProvider);
-    final vouchersAsync = ref.watch(vouchersListProvider);
+    final vouchersAsync = ref.watch(allOpenVouchersProvider);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -237,7 +245,7 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
                 if (_recipientType == 'student')
                   studentsAsync.when(
                     data: (List<Student> students) => DropdownButtonFormField<int>(
-                      initialValue: _selectedStudentId,
+                      value: students.any((s) => s.id == _selectedStudentId) ? _selectedStudentId : null,
                       decoration: const InputDecoration(
                         labelText: 'Select Student *',
                         border: OutlineInputBorder(),
@@ -245,7 +253,10 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
                       items: students
                           .map((s) => DropdownMenuItem(value: s.id, child: Text('${s.name} (${s.rollNumber})')))
                           .toList(),
-                      onChanged: (id) => setState(() => _selectedStudentId = id),
+                      onChanged: (id) => setState(() {
+                        _selectedStudentId = id;
+                        _selectedFeeVoucherId = null;
+                      }),
                     ),
                     loading: () => const SizedBox.shrink(),
                     error: (Object err, _) => Text('Error loading students: $err'),
@@ -278,20 +289,41 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
                 if (_recipientType == 'student') ...[
                   CheckboxListTile(
                     title: const Text('Charge to Student Fee Voucher', style: TextStyle(fontSize: 14)),
-                    subtitle: const Text('Atomically adds this item cost to the pending fee voucher total due',
+                    subtitle: const Text('Atomically adds this item cost to the pending fee voucher balance',
                         style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                     value: _chargeVoucher,
                     contentPadding: EdgeInsets.zero,
-                    onChanged: (val) => setState(() => _chargeVoucher = val ?? false),
+                    onChanged: (val) => setState(() {
+                      _chargeVoucher = val ?? false;
+                      if (!_chargeVoucher) _selectedFeeVoucherId = null;
+                    }),
                   ),
                   if (_chargeVoucher)
                     vouchersAsync.when(
                       data: (List<FeeVoucher> vouchers) {
-                        final studentVouchers = _selectedStudentId != null
-                            ? vouchers.where((v) => v.studentId == _selectedStudentId).toList()
-                            : vouchers;
+                        if (_selectedStudentId == null) {
+                          return const Text(
+                            'Select a student first to view open fee vouchers.',
+                            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                          );
+                        }
+                        final studentVouchers = vouchers
+                            .where((v) =>
+                                v.studentId == _selectedStudentId &&
+                                !v.isPaidInFull &&
+                                v.status != VoucherStatus.cancelled)
+                            .toList();
+                        if (studentVouchers.isEmpty) {
+                          return const Text(
+                            'No open fee vouchers found for this student.',
+                            style: TextStyle(fontSize: 12, color: AppColors.overdue),
+                          );
+                        }
+                        final selectedValid = studentVouchers.any((v) => v.id == _selectedFeeVoucherId)
+                            ? _selectedFeeVoucherId
+                            : null;
                         return DropdownButtonFormField<int>(
-                          initialValue: _selectedFeeVoucherId,
+                          value: selectedValid,
                           decoration: const InputDecoration(
                             labelText: 'Select Fee Voucher to Charge *',
                             border: OutlineInputBorder(),
@@ -299,7 +331,9 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
                           items: studentVouchers
                               .map((v) => DropdownMenuItem(
                                     value: v.id,
-                                    child: Text('${v.voucherNumber} (${v.monthYear}) - Due: ${v.totalDue.format()}'),
+                                    child: Text(
+                                      '${v.voucherNumber} (${v.monthYear}) - Open: ${v.balanceRemaining.format()}',
+                                    ),
                                   ))
                               .toList(),
                           onChanged: (id) => setState(() => _selectedFeeVoucherId = id),

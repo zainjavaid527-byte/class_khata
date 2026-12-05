@@ -19,7 +19,7 @@ class KeyStore {
   static final KeyStore instance = KeyStore._();
 
   final _storage = const FlutterSecureStorage(
-    mOptions: MacOsOptions(useDataProtectionKeyChain: false),
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
   );
 
   /// Returns the database encryption key, generating one if it doesn't exist.

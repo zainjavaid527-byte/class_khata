@@ -128,7 +128,7 @@ class _ActivationDialogState extends ConsumerState<ActivationDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Your Machine ID:', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                          const Text('Your Device ID (Machine ID):', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
                           SelectableText(
                             widget.machineId,
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 1),
@@ -147,7 +147,7 @@ class _ActivationDialogState extends ConsumerState<ActivationDialog> {
                         Clipboard.setData(ClipboardData(text: widget.machineId));
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text('Machine ID copied to clipboard.'),
+                            content: Text('Device ID copied to clipboard.'),
                             duration: Duration(seconds: 2),
                           ),
                         );
@@ -158,7 +158,7 @@ class _ActivationDialogState extends ConsumerState<ActivationDialog> {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Send this Machine ID to support/vendor to generate your cryptographically signed license key.',
+                'Send this Device ID to support/vendor to generate your cryptographically signed activation key.',
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 16),

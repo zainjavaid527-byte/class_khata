@@ -153,7 +153,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
       }
       buffer.writeln('──────────────────────────');
       buffer.writeln('• *Total Bill Due   : ${totalBill.format()}*');
-      buffer.writeln('• *Amount Paid Now  : ${v.amountPaid.format()}*');
+      buffer.writeln('• *Voucher Total Paid: ${v.amountPaid.format()}*');
       buffer.writeln('• *Remaining Balance: ${remaining.format()}*');
     } else {
       buffer.writeln('• *Amount Paid: ${effectiveAmount.format()}*');
@@ -319,7 +319,28 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
   }
 
   void _printSlip(BuildContext context) {
-    // If receipt is null, create a temporary receipt object for printing
+    if (widget.receipt == null && widget.voucher != null) {
+      final v = widget.voucher!;
+      PdfPrintPreviewDialog.show(
+        context,
+        title: 'Fee Challan Preview (${v.voucherNumber})',
+        initialFormat: PdfPageFormat.a4,
+        pdfFileName: '${v.voucherNumber}_challan.pdf',
+        buildPdf: (format) => PdfDocumentService.generateFeeVoucherPdf(
+          voucher: v,
+          studentName: widget.studentName,
+          rollNumber: widget.rollNumber,
+          batchName: widget.batchName ?? 'School Classes',
+          academyName: widget.academyName,
+          academyPhone: widget.academyPhone,
+          academyAddress: widget.academyAddress,
+          format: format,
+        ),
+      );
+      return;
+    }
+
+    // If receipt is provided (or fallback if no voucher/receipt object was supplied), print official receipt
     final printReceipt = widget.receipt ??
         Receipt(
           id: widget.voucher?.id ?? 0,

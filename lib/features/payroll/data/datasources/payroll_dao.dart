@@ -84,31 +84,40 @@ class PayrollDao {
 
         if (structure == null) continue;
 
-        // Check for active advance recovery
+        // Check for active advance recovery (FIFO across active advances, capped to available positive earnings)
         final advances = await (_db.select(_db.staffAdvancesTable)
-              ..where((t) => t.staffId.equals(staff.id) & t.remainingPaisa.isBiggerThanValue(0)))
+              ..where((t) => t.staffId.equals(staff.id) & t.remainingPaisa.isBiggerThanValue(0))
+              ..orderBy([(t) => OrderingTerm.asc(t.id)]))
             .get();
-
-        int advanceRecovery = 0;
-        if (advances.isNotEmpty) {
-          final adv = advances.first;
-          // Recover up to 20% of base salary or remaining advance
-          final maxRecoverable = (structure.baseAmountPaisa * 0.2).round();
-          advanceRecovery = adv.remainingPaisa < maxRecoverable ? adv.remainingPaisa : maxRecoverable;
-
-          // Update advance remaining
-          await (_db.update(_db.staffAdvancesTable)..where((t) => t.id.equals(adv.id))).write(
-            StaffAdvancesTableCompanion(
-              recoveredPaisa: Value(adv.recoveredPaisa + advanceRecovery),
-              remainingPaisa: Value(adv.remainingPaisa - advanceRecovery),
-            ),
-          );
-        }
 
         final base = structure.baseAmountPaisa;
         final allowances = structure.allowancesPaisa;
         final deductions = structure.deductionsPaisa;
         final gross = base + allowances;
+
+        // Do not deduct more advance than 20% of base OR more than remaining positive net pay,
+        // so clamping negative net pay never erases recorded advance recovery without real salary deduction.
+        final availableAfterDeductions = gross > deductions ? gross - deductions : 0;
+        final policyCap = (base * 0.2).round();
+        var maxRecoverableLeft =
+            policyCap < availableAfterDeductions ? policyCap : availableAfterDeductions;
+
+        var advanceRecovery = 0;
+        for (final adv in advances) {
+          if (maxRecoverableLeft <= 0) break;
+          final rec = adv.remainingPaisa < maxRecoverableLeft ? adv.remainingPaisa : maxRecoverableLeft;
+          if (rec <= 0) continue;
+
+          await (_db.update(_db.staffAdvancesTable)..where((t) => t.id.equals(adv.id))).write(
+            StaffAdvancesTableCompanion(
+              recoveredPaisa: Value(adv.recoveredPaisa + rec),
+              remainingPaisa: Value(adv.remainingPaisa - rec),
+            ),
+          );
+          advanceRecovery += rec;
+          maxRecoverableLeft -= rec;
+        }
+
         final net = gross - deductions - advanceRecovery;
 
         await _db.into(_db.payrollRunsTable).insert(
@@ -144,8 +153,11 @@ class PayrollDao {
     await _db.transaction(() async {
       final now = DateTime.now();
 
-      // 1. Fetch payroll run
+      // 1. Fetch payroll run & guard against double payment
       final run = await (_db.select(_db.payrollRunsTable)..where((t) => t.id.equals(payrollRunId))).getSingle();
+      if (run.status == 'paid') {
+        throw StateError('Payroll run #${run.id} (${run.monthYear}) is already marked as paid.');
+      }
       final staff = await (_db.select(_db.staffMembersTable)..where((t) => t.id.equals(run.staffId))).getSingle();
 
       // 2. Mark payroll run as paid

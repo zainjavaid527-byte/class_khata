@@ -54,6 +54,8 @@ class GetDashboardKpisUseCase {
     final alerts = <DashboardAlert>[];
 
     for (final v in vouchers) {
+      if (v.status == VoucherStatus.cancelled) continue;
+
       expectedPaisa += v.totalDue.paisa;
       collectedPaisa += v.amountPaid.paisa;
 
@@ -74,7 +76,7 @@ class GetDashboardKpisUseCase {
 
       // Check upcoming due date in next 3 days
       final diff = v.dueDate.difference(now).inDays;
-      if (diff >= 0 && diff <= 3 && !v.isPaidInFull) {
+      if (!now.isAfter(v.dueDate) && diff >= 0 && diff <= 3 && !v.isPaidInFull) {
         alerts.add(DashboardAlert(
           title: 'Upcoming Due Date',
           message: 'Voucher ${v.voucherNumber} is due in $diff day(s).',

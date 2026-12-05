@@ -110,20 +110,51 @@ class AppDatabase extends _$AppDatabase {
         onUpgrade: (m, from, to) async {
           await AppLogger.instance.info('Migrating database from v$from to v$to');
           if (from < 2) {
-            await m.createTable(brandsTable);
-            await m.createTable(inventorySubCategoriesTable);
-            await m.createTable(salesTable);
-            await m.createTable(saleItemsTable);
-            await m.addColumn(inventoryItemsTable, inventoryItemsTable.brandId);
-            await m.addColumn(inventoryItemsTable, inventoryItemsTable.subCategoryId);
-            await m.addColumn(inventoryItemsTable, inventoryItemsTable.itemCode);
+            Future<bool> hasTable(String name) async {
+              final rows = await customSelect(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name = ?",
+                variables: [Variable.withString(name)],
+              ).get();
+              return rows.isNotEmpty;
+            }
+
+            Future<bool> hasColumn(String table, String column) async {
+              final cols = await customSelect('PRAGMA table_info($table);').get();
+              return cols.any((r) => r.read<String>('name') == column);
+            }
+
+            if (!await hasTable('suppliers')) await m.createTable(suppliersTable);
+            if (!await hasTable('supplier_ledger')) await m.createTable(supplierLedgerTable);
+            if (!await hasTable('purchases')) await m.createTable(purchasesTable);
+            if (!await hasTable('purchase_items')) await m.createTable(purchaseItemsTable);
+            if (!await hasTable('item_issuances')) await m.createTable(itemIssuancesTable);
+            if (!await hasTable('brands')) await m.createTable(brandsTable);
+            if (!await hasTable('inventory_sub_categories')) await m.createTable(inventorySubCategoriesTable);
+            if (!await hasTable('sales')) await m.createTable(salesTable);
+            if (!await hasTable('sale_items')) await m.createTable(saleItemsTable);
+
+            if (!await hasColumn('inventory_items', 'selling_price_paisa')) {
+              await m.addColumn(inventoryItemsTable, inventoryItemsTable.sellingPricePaisa);
+            }
+            if (!await hasColumn('inventory_items', 'brand_id')) {
+              await m.addColumn(inventoryItemsTable, inventoryItemsTable.brandId);
+            }
+            if (!await hasColumn('inventory_items', 'sub_category_id')) {
+              await m.addColumn(inventoryItemsTable, inventoryItemsTable.subCategoryId);
+            }
+            if (!await hasColumn('inventory_items', 'item_code')) {
+              await m.addColumn(inventoryItemsTable, inventoryItemsTable.itemCode);
+            }
             await seedInventoryDefaults();
+            await seedExpenseDefaults();
           }
         },
         beforeOpen: (details) async {
           if (details.wasCreated) {
             await AppLogger.instance.info('Database created fresh.');
           }
+          // Ensure expense categories exist even on older pre-seeded DBs
+          await seedExpenseDefaults();
           // Run integrity check on every open
           await _runIntegrityCheck();
         },
@@ -148,7 +179,30 @@ class AppDatabase extends _$AppDatabase {
       SettingsTableCompanion.insert(key: 'auto_backup_enabled', value: 'true'),
     );
 
+    await seedExpenseDefaults();
     await seedInventoryDefaults();
+  }
+
+  /// Seeds default school expense categories so recording expenses works out of the box.
+  Future<void> seedExpenseDefaults() async {
+    final existing = await select(expenseCategoriesTable).get();
+    if (existing.isEmpty) {
+      const defaults = [
+        ('Utilities & Bills', 'Electricity, internet, gas, water bills'),
+        ('Maintenance & Repairs', 'Campus repairs, plumbing, electrical & furniture'),
+        ('Office & Stationery', 'Printing paper, toners, admin supplies'),
+        ('Transport & Fuel', 'School van fuel & vehicle maintenance'),
+        ('Events & Miscellaneous', 'Functions, hospitality & general campus expenses'),
+      ];
+      for (final (name, desc) in defaults) {
+        await into(expenseCategoriesTable).insert(
+          ExpenseCategoriesTableCompanion.insert(
+            name: name,
+            description: Value(desc),
+          ),
+        );
+      }
+    }
   }
 
   /// Seeds standard professional Brands, Categories, and Sub-Categories.

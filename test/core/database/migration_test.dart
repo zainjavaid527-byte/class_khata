@@ -18,10 +18,10 @@ void main() {
   group('Database Schema & Migration Framework', () {
     test('database reports expected schemaVersion', () {
       expect(db.schemaVersion, equals(AppConstants.dbSchemaVersion));
-      expect(db.schemaVersion, equals(1));
+      expect(db.schemaVersion, equals(2));
     });
 
-    test('onCreate seeds default application settings', () async {
+    test('onCreate seeds default application settings and expense categories', () async {
       final settings = await db.select(db.settingsTable).get();
       final settingsMap = {for (final s in settings) s.key: s.value};
 
@@ -29,6 +29,12 @@ void main() {
       expect(settingsMap['theme'], equals('light'));
       expect(settingsMap['auto_lock_enabled'], equals('true'));
       expect(settingsMap['auto_backup_enabled'], equals('true'));
+
+      final expenseCats = await db.select(db.expenseCategoriesTable).get();
+      expect(expenseCats, isNotEmpty);
+
+      final invCats = await db.select(db.inventoryCategoriesTable).get();
+      expect(invCats, isNotEmpty);
     });
 
     test('core tables support inserts and queries without errors', () async {

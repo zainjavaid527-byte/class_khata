@@ -15,6 +15,7 @@ import '../../../../core/money/money.dart';
 import '../../../../core/security/permission_service.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../dashboard/presentation/providers/dashboard_providers.dart';
+import '../../../licensing/presentation/widgets/license_gate.dart';
 import '../../domain/entities/inventory_entities.dart';
 import '../providers/inventory_providers.dart';
 import '../widgets/item_form_dialog.dart';
@@ -522,16 +523,27 @@ class _PurchaseOrderScreenState extends ConsumerState<PurchaseOrderScreen> {
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is KeyDownEvent) {
       if (event.logicalKey == LogicalKeyboardKey.f1) {
-        _submitPurchase();
+        if (!_isSaving) {
+          _submitPurchase();
+        }
         return KeyEventResult.handled;
       } else if (event.logicalKey == LogicalKeyboardKey.f2) {
-        _itemFocusNode.requestFocus();
+        if (_mobileActivePane != 0) setState(() => _mobileActivePane = 0);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _itemFocusNode.requestFocus();
+        });
         return KeyEventResult.handled;
       } else if (event.logicalKey == LogicalKeyboardKey.f4) {
-        _paidFocusNode.requestFocus();
+        if (_mobileActivePane != 1) setState(() => _mobileActivePane = 1);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _paidFocusNode.requestFocus();
+        });
         return KeyEventResult.handled;
       } else if (event.logicalKey == LogicalKeyboardKey.f5) {
-        _invoiceFocusNode.requestFocus();
+        if (_mobileActivePane != 1) setState(() => _mobileActivePane = 1);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _invoiceFocusNode.requestFocus();
+        });
         return KeyEventResult.handled;
       } else if (event.logicalKey == LogicalKeyboardKey.f8) {
         _cyclePaymentMode();
@@ -586,6 +598,7 @@ class _PurchaseOrderScreenState extends ConsumerState<PurchaseOrderScreen> {
   // ---------------------------------------------------------------------------
 
   Future<void> _submitPurchase() async {
+    if (_isSaving) return;
     // If user currently has an item selected in the adder, auto-add it to consignment!
     if (_selectedItemToAdd != null) {
       _addLine();
@@ -666,6 +679,13 @@ class _PurchaseOrderScreenState extends ConsumerState<PurchaseOrderScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return LicenseGate(
+      showSignOut: false,
+      child: Builder(builder: _buildPurchaseWorkspace),
+    );
+  }
+
+  Widget _buildPurchaseWorkspace(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final suppliersAsync = ref.watch(suppliersProvider);
     final itemsAsync = ref.watch(allInventoryItemsProvider);

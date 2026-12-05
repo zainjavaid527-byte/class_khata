@@ -20,6 +20,7 @@ import '../../../../core/money/money.dart';
 import '../../../../core/security/permission_service.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../dashboard/presentation/providers/dashboard_providers.dart';
+import '../../../licensing/presentation/widgets/license_gate.dart';
 import '../../../students/presentation/providers/student_providers.dart';
 import '../../domain/entities/inventory_entities.dart';
 import '../providers/inventory_providers.dart';
@@ -140,9 +141,9 @@ class _PosSaleScreenState extends ConsumerState<PosSaleScreen> {
   }
 
   double get _cashPaid {
-    final val = double.tryParse(_paidCtrl.text.trim());
-    if (val != null) return val;
-    return _netTotal;
+    final raw = _paidCtrl.text.trim();
+    if (raw.isEmpty) return 0.0;
+    return double.tryParse(raw) ?? 0.0;
   }
 
   double get _changeDue {
@@ -267,22 +268,30 @@ class _PosSaleScreenState extends ConsumerState<PosSaleScreen> {
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is KeyDownEvent) {
       if (event.logicalKey == LogicalKeyboardKey.f1) {
-        _checkout();
+        if (!_isCheckingOut) {
+          _checkout();
+        }
         return KeyEventResult.handled;
       } else if (event.logicalKey == LogicalKeyboardKey.f2) {
         if (_mobileTab != 0) setState(() => _mobileTab = 0);
-        _searchFocusNode.requestFocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _searchFocusNode.requestFocus();
+        });
         return KeyEventResult.handled;
       } else if (event.logicalKey == LogicalKeyboardKey.f3) {
         _cycleCustomerType();
         return KeyEventResult.handled;
       } else if (event.logicalKey == LogicalKeyboardKey.f4) {
         if (_mobileTab != 1) setState(() => _mobileTab = 1);
-        _discountFocusNode.requestFocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _discountFocusNode.requestFocus();
+        });
         return KeyEventResult.handled;
       } else if (event.logicalKey == LogicalKeyboardKey.f5) {
         if (_mobileTab != 1) setState(() => _mobileTab = 1);
-        _paidFocusNode.requestFocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _paidFocusNode.requestFocus();
+        });
         return KeyEventResult.handled;
       } else if (event.logicalKey == LogicalKeyboardKey.f6) {
         _resetFormForNewSale();
@@ -306,13 +315,16 @@ class _PosSaleScreenState extends ConsumerState<PosSaleScreen> {
     setState(() {
       if (_customerType == 'walk_in') {
         _customerType = 'student';
+        _customerPhoneCtrl.clear();
       } else if (_customerType == 'student') {
         _customerType = 'staff';
         _customerNameCtrl.text = 'Staff Member';
+        _customerPhoneCtrl.clear();
         _selectedStudentId = null;
       } else {
         _customerType = 'walk_in';
         _customerNameCtrl.text = 'Walk-in Customer';
+        _customerPhoneCtrl.clear();
         _selectedStudentId = null;
       }
     });
@@ -398,6 +410,7 @@ class _PosSaleScreenState extends ConsumerState<PosSaleScreen> {
   }
 
   Future<void> _checkout() async {
+    if (_isCheckingOut) return;
     if (_cart.isEmpty) {
       _showToast('Cart is empty! Add items from the catalog to complete sale.');
       return;
@@ -476,6 +489,9 @@ class _PosSaleScreenState extends ConsumerState<PosSaleScreen> {
 
         if (mounted) {
           _resetFormForNewSale();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _mainFocusNode.requestFocus();
+          });
         }
       },
       onFailure: (f) {
@@ -484,6 +500,9 @@ class _PosSaleScreenState extends ConsumerState<PosSaleScreen> {
           _errorMessage = f.message;
         });
         _showToast('Checkout Failed: ${f.message}');
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _mainFocusNode.requestFocus();
+        });
       },
     );
   }
@@ -494,6 +513,13 @@ class _PosSaleScreenState extends ConsumerState<PosSaleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return LicenseGate(
+      showSignOut: false,
+      child: Builder(builder: _buildPosWorkspace),
+    );
+  }
+
+  Widget _buildPosWorkspace(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final itemsAsync = ref.watch(allInventoryItemsProvider);
     final categoriesAsync = ref.watch(inventoryCategoriesProvider);

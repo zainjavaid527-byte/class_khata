@@ -21,7 +21,9 @@ class Money extends Equatable implements Comparable<Money> {
   /// Creates Money from rupees. Truncates (does NOT round) to whole paisa.
   /// Use only for converting user-entered amounts.
   factory Money.fromRupees(num rupees) {
-    return Money((rupees * 100).truncate());
+    final scaled = rupees * 100;
+    final adjusted = scaled >= 0 ? scaled + 1e-9 : scaled - 1e-9;
+    return Money(adjusted.truncate());
   }
 
   /// Creates Money from a paisa integer.

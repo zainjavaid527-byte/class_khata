@@ -4,7 +4,7 @@ library;
 
 import 'dart:io';
 import 'package:drift/drift.dart';
-import 'package:excel/excel.dart';
+import 'package:excel_community/excel_community.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -135,7 +135,9 @@ class ReportsRepositoryImpl implements ReportsRepository {
   // ---------------------------------------------------------------------------
   Future<ReportData> _buildDefaultersAging(ReportFilter filter, DateTime now) async {
     final unpaidVouchers = await (_db.select(_db.feeVouchersTable)
-          ..where((t) => t.status.equals('unpaid') | t.status.equals('partial'))
+          ..where((t) =>
+              (t.status.equals('unpaid') | t.status.equals('partial') | t.status.equals('overdue')) &
+              t.dueDate.isSmallerThanValue(now))
           ..orderBy([(t) => OrderingTerm.asc(t.dueDate)]))
         .get();
 
@@ -404,6 +406,12 @@ class ReportsRepositoryImpl implements ReportsRepository {
               t.isCancelled.equals(false)))
         .get();
 
+    final reversedPayments = await (_db.select(_db.paymentsTable)
+          ..where((t) => t.reversedAt.isNotNull()))
+        .get();
+    final reversedReceiptIds = {for (final p in reversedPayments) p.receiptId};
+    final activeReceipts = receipts.where((r) => !reversedReceiptIds.contains(r.id)).toList();
+
     final otherInflows = await (_db.select(_db.cashBookEntriesTable)
           ..where((t) =>
               t.entryType.equals('inflow') &
@@ -420,14 +428,14 @@ class ReportsRepositoryImpl implements ReportsRepository {
         .get();
 
     int feeIncomePaisa = 0;
-    for (final r in receipts) {
+    for (final r in activeReceipts) {
       feeIncomePaisa += r.amountPaisa;
     }
 
     int storeSalesPaisa = 0;
     int otherIncomePaisa = 0;
     for (final inf in otherInflows) {
-      if (inf.category == 'inventory_sale') {
+      if (inf.category == 'inventory_sale' || inf.category == 'inventory_sale_udhar_recovery') {
         storeSalesPaisa += inf.amountPaisa;
       } else {
         otherIncomePaisa += inf.amountPaisa;
@@ -446,7 +454,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
     }
 
     final rows = <List<String>>[];
-    rows.add(['Fee Revenue (Student Fees)', 'Income', '${receipts.length}', Money.fromPaisa(feeIncomePaisa).format()]);
+    rows.add(['Fee Revenue (Student Fees)', 'Income', '${activeReceipts.length}', Money.fromPaisa(feeIncomePaisa).format()]);
     if (storeSalesPaisa > 0) {
       rows.add(['Store / Uniform & Book Sales', 'Income', '-', Money.fromPaisa(storeSalesPaisa).format()]);
     }
@@ -525,7 +533,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
         Money.fromPaisa(r.netSalaryPaisa).format(),
         r.status.toUpperCase(),
         r.paidAt != null ? '${r.paidAt!.day}/${r.paidAt!.month}/${r.paidAt!.year}' : '-',
-        r.paymentMode != null ? r.paymentMode!.toUpperCase() : '-',
+        r.paymentMode != null ? PaymentModes.getPdfDisplayName(r.paymentMode) : '-',
       ]);
     }
 
@@ -752,16 +760,26 @@ class ReportsRepositoryImpl implements ReportsRepository {
     final batchMap = {for (final b in batches) b.id: b};
     final courseMap = {for (final c in courses) c.id: c.name};
 
+    final batchFilterId = filter.batchFilter != null && filter.batchFilter!.isNotEmpty
+        ? int.tryParse(filter.batchFilter!)
+        : null;
+
     int activeCount = 0;
+    int filteredTotal = 0;
     final rows = <List<String>>[];
 
     for (final s in students) {
       final b = batchMap[s.batchId];
+      if (filter.batchFilter != null && filter.batchFilter!.isNotEmpty) {
+        if (batchFilterId != null && s.batchId != batchFilterId) continue;
+        if (batchFilterId == null && b?.name != filter.batchFilter) continue;
+      }
+      filteredTotal++;
       final courseName = b != null ? (courseMap[b.courseId] ?? '-') : '-';
       if (s.status == 'active') activeCount++;
 
       rows.add([
-        'STD-${s.id.toString().padLeft(4, '0')}',
+        s.rollNumber,
         s.name,
         s.guardianPhone,
         courseName,
@@ -775,10 +793,10 @@ class ReportsRepositoryImpl implements ReportsRepository {
       type: filter.reportType,
       title: 'Student Enrollment & Strength',
       subtitle: 'Student registry as of ${now.day}/${now.month}/${now.year}',
-      headers: const ['Admission #', 'Student Name', 'Guardian Phone', 'Course', 'Batch', 'Joined', 'Status'],
+      headers: const ['Roll / Admission #', 'Student Name', 'Guardian Phone', 'Course', 'Batch', 'Joined', 'Status'],
       rows: rows,
       summaryMetrics: {
-        'Total Enrolled': '${students.length}',
+        'Total Enrolled': '$filteredTotal',
         'Active Students': '$activeCount',
       },
       generatedAt: now,
@@ -793,12 +811,22 @@ class ReportsRepositoryImpl implements ReportsRepository {
     final courses = await _db.select(_db.coursesTable).get();
     final courseMap = {for (final c in courses) c.id: c.name};
 
+    final batchFilterId = filter.batchFilter != null && filter.batchFilter!.isNotEmpty
+        ? int.tryParse(filter.batchFilter!)
+        : null;
+
     final rows = <List<String>>[];
     var grossInvoicedPaisa = 0;
     var grossCollectedPaisa = 0;
 
     for (final b in batches) {
-      final vouchers = await (_db.select(_db.feeVouchersTable)..where((v) => v.batchId.equals(b.id))).get();
+      if (filter.batchFilter != null && filter.batchFilter!.isNotEmpty) {
+        if (batchFilterId != null && b.id != batchFilterId) continue;
+        if (batchFilterId == null && b.name != filter.batchFilter) continue;
+      }
+      final vouchers = await (_db.select(_db.feeVouchersTable)
+            ..where((v) => v.batchId.equals(b.id) & v.status.isNotValue('cancelled')))
+          .get();
       final batchInvoiced = vouchers.fold(0, (sum, v) => sum + v.totalDuePaisa);
       final batchCollected = vouchers.fold(0, (sum, v) => sum + v.amountPaidPaisa);
       final batchPending = batchInvoiced - batchCollected;
@@ -855,7 +883,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
 
       if (courseBatches.isNotEmpty) {
         final vouchers = await (_db.select(_db.feeVouchersTable)
-              ..where((v) => v.batchId.isIn(courseBatches)))
+              ..where((v) => v.batchId.isIn(courseBatches) & v.status.isNotValue('cancelled')))
             .get();
         courseInvoiced = vouchers.fold(0, (sum, v) => sum + v.totalDuePaisa);
         courseCollected = vouchers.fold(0, (sum, v) => sum + v.amountPaidPaisa);
@@ -896,12 +924,12 @@ class ReportsRepositoryImpl implements ReportsRepository {
   // 12. Audit Log & Cryptographic Verification
   // ---------------------------------------------------------------------------
   Future<ReportData> _buildAuditLog(ReportFilter filter, DateTime now) async {
-    final rowsData = await (_db.select(_db.auditLogTable)
-          ..orderBy([(t) => OrderingTerm.desc(t.id)])
-          ..limit(500))
+    // Verify the complete chain from genesis so logs >500 rows don't falsely fail
+    final allRowsAsc = await (_db.select(_db.auditLogTable)
+          ..orderBy([(t) => OrderingTerm.asc(t.id)]))
         .get();
 
-    final entries = rowsData.reversed.map((r) => AuditEntry(
+    final entries = allRowsAsc.map((r) => AuditEntry(
       id: r.id,
       action: r.action,
       entityType: r.entityType,
@@ -915,6 +943,8 @@ class ReportsRepositoryImpl implements ReportsRepository {
 
     final verifyRes = verifyAuditChain(entries);
     final isChainIntact = verifyRes.fold(onSuccess: (_) => true, onFailure: (_) => false);
+
+    final rowsData = allRowsAsc.reversed.take(500).toList();
 
     final rows = rowsData.map((r) {
       final prevShort = r.previousHash.length > 8 ? '${r.previousHash.substring(0, 8)}...' : r.previousHash;
@@ -938,7 +968,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
       headers: const ['ID', 'Timestamp', 'Action', 'Entity', 'User', 'Prev Hash', 'Entry Hash'],
       rows: rows,
       summaryMetrics: {
-        'Total Events': '${rowsData.length}',
+        'Total Events': '${allRowsAsc.length}',
         'Chain Integrity': isChainIntact ? 'VERIFIED (Intact)' : 'TAMPERED / BROKEN',
       },
       generatedAt: now,
@@ -1148,7 +1178,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
       sheet.appendRow([TextCellValue(sanitizeExcelCell(data.title))]);
       sheet.appendRow([TextCellValue(sanitizeExcelCell(data.subtitle))]);
       sheet.appendRow([TextCellValue(sanitizeExcelCell('Generated: ${data.generatedAt.toIso8601String()}'))]);
-      sheet.appendRow([]); // Empty spacer row
+      sheet.appendRow([TextCellValue('')]); // Empty spacer row
 
       // 2. Headers (Sanitized against formula injection)
       final headerCells = data.headers.map((h) => TextCellValue(sanitizeExcelCell(h))).toList();
@@ -1162,7 +1192,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
 
       // 4. Summary metrics
       if (data.summaryMetrics.isNotEmpty) {
-        sheet.appendRow([]); // Empty spacer
+        sheet.appendRow([TextCellValue('')]); // Empty spacer
         sheet.appendRow([TextCellValue('SUMMARY METRICS')]);
         data.summaryMetrics.forEach((k, v) {
           sheet.appendRow([TextCellValue(sanitizeExcelCell(k)), TextCellValue(sanitizeExcelCell(v))]);

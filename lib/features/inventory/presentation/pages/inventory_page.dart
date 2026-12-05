@@ -8,11 +8,9 @@
 ///   5. Add Item Sheet: Master products catalog, pricing & alert levels.
 library;
 
-import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/security/permission_service.dart';
@@ -44,29 +42,6 @@ class _InventoryPageState extends ConsumerState<InventoryPage> with SingleTicker
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoClearStoreDataIfFirstRun());
-  }
-
-  Future<void> _autoClearStoreDataIfFirstRun() async {
-    try {
-      final dir = await getApplicationSupportDirectory();
-      final flagFile = File(p.join(dir.path, 'inventory_wiped_v2.flag'));
-      if (!await flagFile.exists()) {
-        final dao = ref.read(inventoryDaoProvider);
-        await dao.clearAllInventoryData();
-        await flagFile.writeAsString('auto_cleared_on_${DateTime.now().toIso8601String()}');
-        if (mounted) {
-          ref.invalidate(allInventoryItemsProvider);
-          ref.invalidate(inventoryItemsProvider);
-          ref.invalidate(suppliersProvider);
-          ref.invalidate(purchasesProvider);
-          ref.invalidate(salesProvider);
-          ref.invalidate(itemIssuancesProvider);
-          ref.invalidate(inventoryMovementsProvider);
-          ref.invalidate(stockValuationProvider);
-        }
-      }
-    } catch (_) {}
   }
 
   @override
@@ -160,8 +135,18 @@ class _InventoryPageState extends ConsumerState<InventoryPage> with SingleTicker
     final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
 
     return Scaffold(
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      body: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.f5): () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PosSaleScreen()),
+            );
+          },
+        },
+        child: Focus(
+          autofocus: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -365,6 +350,8 @@ class _InventoryPageState extends ConsumerState<InventoryPage> with SingleTicker
               ),
             ),
           ],
+        ),
+          ),
         ),
       ),
     );

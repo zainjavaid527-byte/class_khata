@@ -285,7 +285,10 @@ class SaleReceiptDialog extends ConsumerWidget {
                   OutlinedButton.icon(
                     icon: const Icon(Icons.copy, size: 16),
                     label: const Text('Copy Text'),
-                    onPressed: () {
+                    onPressed: () async {
+                      final effectiveItems = resolvedItems.isNotEmpty
+                          ? resolvedItems
+                          : await ref.read(saleItemsProvider(sale.id).future);
                       final buffer = StringBuffer();
                       buffer.writeln('==============================');
                       buffer.writeln(academyName);
@@ -294,7 +297,7 @@ class SaleReceiptDialog extends ConsumerWidget {
                       buffer.writeln('Customer: ${sale.customerName} (${sale.customerType})');
                       buffer.writeln('Payment: ${sale.paymentMode.toUpperCase()}');
                       buffer.writeln('------------------------------');
-                      for (final it in resolvedItems) {
+                      for (final it in effectiveItems) {
                         buffer.writeln('${it.itemName} x${it.quantity} @ ${it.unitPrice.format()} = ${it.totalAmount.format()}');
                       }
                       buffer.writeln('------------------------------');
@@ -308,17 +311,23 @@ class SaleReceiptDialog extends ConsumerWidget {
                         buffer.writeln('Change: ${sale.changeAmount.format()}');
                       }
                       buffer.writeln('==============================');
-                      Clipboard.setData(ClipboardData(text: buffer.toString()));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Receipt copied to clipboard!')),
-                      );
+                      await Clipboard.setData(ClipboardData(text: buffer.toString()));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Receipt copied to clipboard!')),
+                        );
+                      }
                     },
                   ),
                   const Spacer(),
                   PrimaryButton(
                     label: 'Print Thermal / A4',
                     icon: Icons.print,
-                    onPressed: () {
+                    onPressed: () async {
+                      final effectiveItems = resolvedItems.isNotEmpty
+                          ? resolvedItems
+                          : await ref.read(saleItemsProvider(sale.id).future);
+                      if (!context.mounted) return;
                       PdfPrintPreviewDialog.show(
                         context,
                         title: 'POS Receipt - ${sale.saleNumber}',
@@ -326,7 +335,7 @@ class SaleReceiptDialog extends ConsumerWidget {
                         pdfFileName: 'Sale-${sale.saleNumber}.pdf',
                         buildPdf: (format) => PdfDocumentService.generateSaleReceiptPdf(
                           sale: sale,
-                          items: resolvedItems,
+                          items: effectiveItems,
                           academyName: academyName,
                           academyAddress: academyAddress,
                           academyPhone: academyPhone,

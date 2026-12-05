@@ -13,6 +13,7 @@ import '../../features/auth/presentation/pages/recover_password_page.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/dashboard/presentation/pages/dashboard_page.dart';
 import '../../features/fees/presentation/pages/fees_page.dart';
+import '../../features/help/presentation/pages/help_shortcuts_page.dart';
 import '../../features/inventory/presentation/pages/inventory_page.dart';
 import '../../features/inventory/presentation/pages/pos_sale_screen.dart';
 import '../../features/inventory/presentation/pages/purchase_order_screen.dart';
@@ -155,6 +156,10 @@ GoRouter appRouter(Ref ref) {
           GoRoute(
             path: '/reports',
             builder: (_, __) => const ReportsPage(),
+          ),
+          GoRoute(
+            path: '/help',
+            builder: (_, __) => const HelpShortcutsPage(),
           ),
           GoRoute(
             path: '/settings',

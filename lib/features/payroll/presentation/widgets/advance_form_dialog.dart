@@ -100,8 +100,18 @@ class _AdvanceFormDialogState extends ConsumerState<AdvanceFormDialog> {
               ],
               staffAsync.when(
                 data: (staffList) {
+                  if (_selectedStaffId == null && staffList.isNotEmpty) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && _selectedStaffId == null) {
+                        setState(() => _selectedStaffId = staffList.first.id);
+                      }
+                    });
+                  }
+                  final activeStaffId = staffList.any((s) => s.id == _selectedStaffId)
+                      ? _selectedStaffId
+                      : (staffList.isNotEmpty ? staffList.first.id : null);
                   return DropdownButtonFormField<int>(
-                    initialValue: _selectedStaffId ?? (staffList.isNotEmpty ? staffList.first.id : null),
+                    value: activeStaffId,
                     decoration: const InputDecoration(labelText: 'Staff Member *'),
                     items: staffList
                         .map((s) => DropdownMenuItem(value: s.id, child: Text('${s.name} (${s.designation})')))

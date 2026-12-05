@@ -95,6 +95,29 @@ final vouchersListProvider = FutureProvider<List<FeeVoucher>>((ref) async {
   );
 });
 
+/// Unfiltered list of all open (non-cancelled, non-paid) vouchers across the school.
+/// Used by FeeCollectionWizard and ItemIssuanceDialog so FeesPage filters never hide dues.
+final allOpenVouchersProvider = FutureProvider<List<FeeVoucher>>((ref) async {
+  final repo = ref.watch(feeRepositoryProvider);
+  final result = await repo.getVouchers();
+  return result.fold(
+    onSuccess: (list) => list
+        .where((v) => v.status != VoucherStatus.cancelled && !v.isPaidInFull)
+        .toList(),
+    onFailure: (f) => throw Exception(f.message),
+  );
+});
+
+/// All non-cancelled vouchers for a single student (used in Student Fee Card & History).
+final studentVouchersProvider = FutureProvider.family<List<FeeVoucher>, int>((ref, studentId) async {
+  final repo = ref.watch(feeRepositoryProvider);
+  final result = await repo.getVouchers(studentId: studentId);
+  return result.fold(
+    onSuccess: (list) => list.where((v) => v.status != VoucherStatus.cancelled).toList(),
+    onFailure: (f) => throw Exception(f.message),
+  );
+});
+
 /// Future provider fetching defaulter aging report
 final defaulterAgingProvider = FutureProvider<List<DefaulterAgingRecord>>((ref) async {
   final useCase = ref.watch(defaulterAgingUseCaseProvider);

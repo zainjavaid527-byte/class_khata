@@ -55,10 +55,30 @@ class FeeDao {
     required int createdBy,
   }) async {
     return _db.transaction(() async {
-      // 1. Fetch current voucher
+      if (amountPaisa <= 0) {
+        throw StateError('Payment amount must be greater than zero.');
+      }
+
+      // 1. Fetch current voucher and validate integrity
       final voucher = await (_db.select(_db.feeVouchersTable)
             ..where((t) => t.id.equals(voucherId)))
           .getSingle();
+
+      if (voucher.studentId != studentId) {
+        throw StateError('Voucher ${voucher.voucherNumber} does not belong to this student.');
+      }
+      if (voucher.status == VoucherStatus.cancelled.name) {
+        throw StateError('Cannot collect fee on cancelled voucher ${voucher.voucherNumber}.');
+      }
+      final remainingPaisa = voucher.totalDuePaisa - voucher.amountPaidPaisa;
+      if (remainingPaisa <= 0 || voucher.status == VoucherStatus.paid.name) {
+        throw StateError('Voucher ${voucher.voucherNumber} is already paid in full.');
+      }
+      if (amountPaisa > remainingPaisa) {
+        throw StateError(
+          'Payment (${Money.fromPaisa(amountPaisa).format()}) exceeds remaining balance (${Money.fromPaisa(remainingPaisa).format()}).',
+        );
+      }
 
       final newPaidPaisa = voucher.amountPaidPaisa + amountPaisa;
       final newStatus = newPaidPaisa >= voucher.totalDuePaisa
@@ -249,33 +269,39 @@ class FeeDao {
       final now = DateTime.now();
 
       for (final student in students) {
-        // Check if voucher already exists for student and monthYear
-        final existing = await (_db.select(_db.feeVouchersTable)
+        // Check if active (non-cancelled) voucher already exists for student and monthYear
+        final existingRows = await (_db.select(_db.feeVouchersTable)
               ..where((t) => t.studentId.equals(student.id) & t.monthYear.equals(monthYear)))
-            .getSingleOrNull();
+            .get();
 
-        if (existing != null) continue;
+        final hasActiveVoucher = existingRows.any((r) => r.status != VoucherStatus.cancelled.name);
+        if (hasActiveVoucher) continue;
 
-        // Check for previous unpaid carry-forward balance
+        // Calculate unpaid balance from prior non-cancelled vouchers WITHOUT double-counting
+        // carry-forward across multiple prior open months.
         final prevVouchers = await (_db.select(_db.feeVouchersTable)
               ..where((t) =>
                   t.studentId.equals(student.id) &
-                  (t.status.equals('unpaid') | t.status.equals('partial'))))
+                  t.monthYear.isNotValue(monthYear) &
+                  t.status.isNotValue(VoucherStatus.cancelled.name)))
             .get();
 
         int carryForward = 0;
         for (final pv in prevVouchers) {
-          carryForward += (pv.totalDuePaisa - pv.amountPaidPaisa);
+          final incrementalCharge = pv.totalDuePaisa - pv.carryForwardPaisa;
+          carryForward += (incrementalCharge - pv.amountPaidPaisa);
         }
+        if (carryForward < 0) carryForward = 0;
 
         final profile = await StudentProfileService.getProfile(db: _db, studentId: student.id);
         final discountPaisa = profile.monthlyDiscount * 100;
         final baseAmount = (profile.customMonthlyFee != null && profile.customMonthlyFee! > 0)
             ? profile.customMonthlyFee! * 100
             : batch.monthlyFeePaisa;
-        final netDue = (baseAmount + carryForward) - discountPaisa;
-        final totalDue = netDue > 0 ? netDue : 0;
-        final vchNumber = 'VCH-$monthYear-${student.id.toString().padLeft(4, '0')}';
+        final netCurrentMonth = baseAmount > discountPaisa ? baseAmount - discountPaisa : 0;
+        final totalDue = netCurrentMonth + carryForward;
+        final revisionSuffix = existingRows.isNotEmpty ? '-R${existingRows.length + 1}' : '';
+        final vchNumber = 'VCH-$monthYear-${student.id.toString().padLeft(4, '0')}$revisionSuffix';
 
         await _db.into(_db.feeVouchersTable).insert(
               FeeVouchersTableCompanion.insert(

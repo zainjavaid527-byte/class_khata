@@ -244,6 +244,10 @@ class _FeesPageState extends ConsumerState<FeesPage> with SingleTickerProviderSt
         ? academicData?.batches.where((b) => b.id == filterState.batchId).firstOrNull
         : null;
     final batchName = batch?.name ?? 'School Classes';
+    final batchNamesById = <int, String>{
+      if (academicData != null)
+        for (final b in academicData.batches) b.id: b.name,
+    };
 
     // Fetch student mappings
     final studentsRes = await ref.read(studentRepositoryProvider).getStudents();
@@ -262,6 +266,7 @@ class _FeesPageState extends ConsumerState<FeesPage> with SingleTickerProviderSt
         studentNames: studentNamesMap,
         studentRolls: studentRollsMap,
         batchName: batchName,
+        batchNamesById: batchNamesById,
         academyName: academy?.name ?? 'School Management System',
         academyPhone: academy?.phone,
         academyAddress: academy?.address,

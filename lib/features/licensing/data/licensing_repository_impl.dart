@@ -78,6 +78,21 @@ class LicensingRepositoryImpl implements LicensingRepository {
         }
       }
 
+      // 2.5 Auto-seal legacy bare trial rows created by pre-fix SetupWizard
+      // (status == 'trial', machineId == null, and missing trial_signature)
+      if (stateRow.status == 'trial' && stateRow.machineId == null) {
+        final sigRow = await (_db.select(_db.settingsTable)..where((t) => t.key.equals('trial_signature')))
+            .getSingleOrNull();
+        if (sigRow == null) {
+          return await _adoptOrSealTrial(
+            candidateStart: stateRow.trialStartedAt ?? now,
+            now: now,
+            currentMid: currentMid,
+            existingRowId: stateRow.id,
+          );
+        }
+      }
+
       // 3. Clock-Rollback Detection Check
       final clockCheck = await _checkClockRollback(now);
       if (!clockCheck) {
@@ -222,16 +237,61 @@ class LicensingRepositoryImpl implements LicensingRepository {
   // ---------------------------------------------------------------------------
 
   Future<Result<LicenseInfo>> _initializeTrial(DateTime now, String currentMid) async {
-    final signature = _computeTrialSignature(now, currentMid);
+    return _adoptOrSealTrial(
+      candidateStart: now,
+      now: now,
+      currentMid: currentMid,
+    );
+  }
+
+  /// Seals a 7-day trial into DB & secondary anchor, OR restores an existing anchor's
+  /// original trial start so wiping/resetting the database cannot grant another 7 days.
+  Future<Result<LicenseInfo>> _adoptOrSealTrial({
+    required DateTime candidateStart,
+    required DateTime now,
+    required String currentMid,
+    int? existingRowId,
+  }) async {
+    var effectiveTrialStart = candidateStart;
+    final secondary = await _readSecondaryAnchor();
+    int? anchorLastEpoch;
+
+    if (secondary != null) {
+      final anchorMid = secondary['machineId'] as String?;
+      final anchorStartStr = secondary['trialStart'] as String?;
+      final anchorSig = secondary['signature'] as String?;
+      final parsedStart = anchorStartStr != null ? DateTime.tryParse(anchorStartStr) : null;
+      anchorLastEpoch = secondary['lastSeenEpoch'] is int ? secondary['lastSeenEpoch'] as int : null;
+
+      final midMatches = anchorMid == null || anchorMid.toUpperCase() == currentMid.toUpperCase();
+      if (midMatches && parsedStart != null && anchorSig == _computeTrialSignature(parsedStart, currentMid)) {
+        effectiveTrialStart = parsedStart;
+      }
+    }
+
+    final signature = _computeTrialSignature(effectiveTrialStart, currentMid);
+    final nowEpoch = now.millisecondsSinceEpoch;
+    final effectiveLastEpoch =
+        (anchorLastEpoch != null && anchorLastEpoch > nowEpoch) ? anchorLastEpoch : nowEpoch;
 
     await _db.transaction(() async {
-      await _db.into(_db.licenseStateTable).insert(
-            LicenseStateTableCompanion.insert(
-              status: 'trial',
-              trialStartedAt: Value(now),
-              machineId: Value(currentMid),
-            ),
-          );
+      if (existingRowId == null) {
+        await _db.into(_db.licenseStateTable).insert(
+              LicenseStateTableCompanion.insert(
+                status: 'trial',
+                trialStartedAt: Value(effectiveTrialStart),
+                machineId: Value(currentMid),
+              ),
+            );
+      } else {
+        await (_db.update(_db.licenseStateTable)..where((t) => t.id.equals(existingRowId))).write(
+          LicenseStateTableCompanion(
+            trialStartedAt: Value(effectiveTrialStart),
+            machineId: Value(currentMid),
+            updatedAt: Value(now),
+          ),
+        );
+      }
 
       await _db.into(_db.settingsTable).insertOnConflictUpdate(
             SettingsTableCompanion.insert(
@@ -244,21 +304,52 @@ class LicensingRepositoryImpl implements LicensingRepository {
       await _db.into(_db.settingsTable).insertOnConflictUpdate(
             SettingsTableCompanion.insert(
               key: 'last_seen_epoch',
-              value: now.millisecondsSinceEpoch.toString(),
+              value: effectiveLastEpoch.toString(),
               updatedAt: Value(now),
             ),
           );
     });
 
-    // Secondary location: hidden anchor file
-    await _writeSecondaryAnchor(now, signature);
+    await _writeSecondaryAnchor(
+      effectiveTrialStart,
+      signature,
+      machineId: currentMid,
+      lastSeenEpoch: effectiveLastEpoch,
+    );
 
+    if (anchorLastEpoch != null && nowEpoch < (anchorLastEpoch - 120000)) {
+      return Success(
+        LicenseInfo(
+          status: LicenseStatus.clockRollbackDetected,
+          machineId: currentMid,
+          trialStartedAt: effectiveTrialStart,
+          daysRemaining: 0,
+          alertMessage: 'System clock rollback detected. Please restore system clock or activate a license.',
+        ),
+      );
+    }
+
+    final difference = now.difference(effectiveTrialStart);
+    final daysElapsed = difference.inDays;
+    if (daysElapsed >= 7 || difference.isNegative) {
+      return Success(
+        LicenseInfo(
+          status: LicenseStatus.expired,
+          machineId: currentMid,
+          trialStartedAt: effectiveTrialStart,
+          daysRemaining: 0,
+          alertMessage: '7-Day free trial has expired. Activate a license to continue using ClassKhata.',
+        ),
+      );
+    }
+
+    final daysRemaining = 7 - daysElapsed;
     return Success(
       LicenseInfo(
         status: LicenseStatus.trial,
         machineId: currentMid,
-        trialStartedAt: now,
-        daysRemaining: 7,
+        trialStartedAt: effectiveTrialStart,
+        daysRemaining: daysRemaining > 0 ? daysRemaining : 1,
       ),
     );
   }
@@ -293,18 +384,21 @@ class LicensingRepositoryImpl implements LicensingRepository {
   Future<bool> _checkClockRollback(DateTime now) async {
     final lastRow = await (_db.select(_db.settingsTable)..where((t) => t.key.equals('last_seen_epoch')))
         .getSingleOrNull();
+    final secondary = await _readSecondaryAnchor();
+    final anchorLastEpoch = (secondary != null && secondary['lastSeenEpoch'] is int)
+        ? secondary['lastSeenEpoch'] as int
+        : 0;
 
     final nowEpoch = now.millisecondsSinceEpoch;
+    final dbLastEpoch = lastRow != null ? (int.tryParse(lastRow.value) ?? 0) : 0;
+    final maxObservedEpoch = dbLastEpoch > anchorLastEpoch ? dbLastEpoch : anchorLastEpoch;
 
-    if (lastRow != null) {
-      final lastEpoch = int.tryParse(lastRow.value) ?? 0;
-      // Allow up to 2 minutes clock jitter
-      if (nowEpoch < (lastEpoch - 120000)) {
-        return false; // Clock was rolled back!
-      }
+    // Allow up to 2 minutes clock jitter
+    if (maxObservedEpoch > 0 && nowEpoch < (maxObservedEpoch - 120000)) {
+      return false; // Clock was rolled back!
     }
 
-    // Update last seen epoch
+    // Update last seen epoch in DB (and secondary anchor if present)
     await _db.into(_db.settingsTable).insertOnConflictUpdate(
           SettingsTableCompanion.insert(
             key: 'last_seen_epoch',
@@ -312,6 +406,9 @@ class LicensingRepositoryImpl implements LicensingRepository {
             updatedAt: Value(now),
           ),
         );
+    if (secondary != null) {
+      await _updateSecondaryAnchorLastSeen(secondary, nowEpoch);
+    }
 
     return true;
   }
@@ -371,15 +468,33 @@ class LicensingRepositoryImpl implements LicensingRepository {
     return File(p.join(dir.path, '.ck_security_anchor.json'));
   }
 
-  Future<void> _writeSecondaryAnchor(DateTime dt, String sig) async {
+  Future<void> _writeSecondaryAnchor(
+    DateTime dt,
+    String sig, {
+    String? machineId,
+    int? lastSeenEpoch,
+  }) async {
     try {
       final file = await _getAnchorFile();
       final content = jsonEncode({
         'trialStart': dt.toIso8601String(),
         'signature': sig,
+        if (machineId != null) 'machineId': machineId,
+        if (lastSeenEpoch != null) 'lastSeenEpoch': lastSeenEpoch,
         'anchorDate': DateTime.now().toIso8601String(),
       });
       await file.writeAsString(content);
+    } catch (_) {}
+  }
+
+  Future<void> _updateSecondaryAnchorLastSeen(
+    Map<String, dynamic> existing,
+    int lastSeenEpoch,
+  ) async {
+    try {
+      final file = await _getAnchorFile();
+      final updated = Map<String, dynamic>.from(existing)..['lastSeenEpoch'] = lastSeenEpoch;
+      await file.writeAsString(jsonEncode(updated));
     } catch (_) {}
   }
 

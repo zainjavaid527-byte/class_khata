@@ -104,7 +104,8 @@ class FinanceDao {
   }) async {
     return _db.transaction(() async {
       final startOfDay = DateTime(date.year, date.month, date.day);
-      final endOfDay = DateTime(date.year, date.month, date.day, 23, 59, 59);
+      final endOfDay = DateTime(date.year, date.month, date.day, 23, 59, 59, 999);
+      const cashModes = ['cash', 'hand_cash'];
 
       // Check if day is already closed and locked
       final existingClosing = await (_db.select(_db.dayClosingsTable)
@@ -120,7 +121,7 @@ class FinanceDao {
       final inflows = await (_db.select(_db.cashBookEntriesTable)
             ..where((t) =>
                 t.entryType.equals('inflow') &
-                t.paymentMode.equals('cash') &
+                t.paymentMode.isIn(cashModes) &
                 t.category.isNotValue('fee_payment') &
                 t.entryDate.isBiggerOrEqualValue(startOfDay) &
                 t.entryDate.isSmallerOrEqualValue(endOfDay)))
@@ -131,10 +132,11 @@ class FinanceDao {
         totalReceiptsPaisa += inf.amountPaisa;
       }
 
-      // Also account for payments recorded directly today with paymentMode == 'cash'
+      // Also account for fee payments recorded today in cash / hand_cash
       final dayPayments = await (_db.select(_db.paymentsTable)
             ..where((t) =>
-                t.paymentMode.equals('cash') &
+                t.paymentMode.isIn(cashModes) &
+                t.reversedAt.isNull() &
                 t.paymentDate.isBiggerOrEqualValue(startOfDay) &
                 t.paymentDate.isSmallerOrEqualValue(endOfDay)))
           .get();
@@ -147,7 +149,7 @@ class FinanceDao {
       final outflows = await (_db.select(_db.cashBookEntriesTable)
             ..where((t) =>
                 t.entryType.equals('outflow') &
-                t.paymentMode.equals('cash') &
+                t.paymentMode.isIn(cashModes) &
                 t.entryDate.isBiggerOrEqualValue(startOfDay) &
                 t.entryDate.isSmallerOrEqualValue(endOfDay)))
           .get();
@@ -192,9 +194,12 @@ class FinanceDao {
     required DateTime to,
     required String periodName,
   }) async {
-    // 1. Fee Income from Payments
+    // 1. Fee Income from non-reversed Payments
     final feePayments = await (_db.select(_db.paymentsTable)
-          ..where((t) => t.paymentDate.isBiggerOrEqualValue(from) & t.paymentDate.isSmallerOrEqualValue(to)))
+          ..where((t) =>
+              t.reversedAt.isNull() &
+              t.paymentDate.isBiggerOrEqualValue(from) &
+              t.paymentDate.isSmallerOrEqualValue(to)))
         .get();
 
     int feeIncomePaisa = 0;

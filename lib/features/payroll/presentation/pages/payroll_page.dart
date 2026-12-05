@@ -139,6 +139,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
     res.fold(
       onSuccess: (count) {
         ref.invalidate(payrollRunsListProvider);
+        ref.invalidate(staffAdvancesListProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(count > 0
@@ -476,7 +477,8 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
                             underline: const SizedBox.shrink(),
                             style: TextStyle(fontSize: 12, color: headingColor),
                             items: List.generate(12, (i) {
-                              final dt = DateTime.now().subtract(Duration(days: 30 * i));
+                              final now = DateTime.now();
+                              final dt = DateTime(now.year, now.month - i, 1);
                               final val = '${dt.year}-${dt.month.toString().padLeft(2, '0')}';
                               return DropdownMenuItem(value: val, child: Text(val));
                             }),
@@ -952,6 +954,8 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
   // ---------------------------------------------------------------------------
   Widget _buildAdvancesTab() {
     final advAsync = ref.watch(staffAdvancesListProvider);
+    final staffList = ref.watch(staffListProvider).valueOrNull ?? const <StaffMember>[];
+    final staffById = {for (final s in staffList) s.id: s};
 
     return advAsync.when(
       data: (advances) {
@@ -998,7 +1002,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
                           dataRowMaxHeight: 44,
                           columns: const [
                             DataColumn(label: Text('Advance ID', style: TextStyle(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text('Staff ID', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Staff Member', style: TextStyle(fontWeight: FontWeight.bold))),
                             DataColumn(label: Text('Issued Amount', style: TextStyle(fontWeight: FontWeight.bold))),
                             DataColumn(label: Text('Recovered', style: TextStyle(fontWeight: FontWeight.bold))),
                             DataColumn(label: Text('Remaining Balance', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -1006,10 +1010,14 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
                             DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.bold))),
                           ],
                           rows: advances.map((adv) {
+                            final staff = staffById[adv.staffId];
+                            final staffLabel = staff != null
+                                ? '${staff.name} (${staff.designation})'
+                                : 'Staff #${adv.staffId}';
                             return DataRow(
                               cells: [
                                 DataCell(Text('#ADV-${adv.id.toString().padLeft(4, '0')}', style: const TextStyle(fontWeight: FontWeight.bold))),
-                                DataCell(Text('Staff #${adv.staffId}')),
+                                DataCell(Text(staffLabel)),
                                 DataCell(Text(adv.amount.format(), style: const TextStyle(fontWeight: FontWeight.w600))),
                                 DataCell(Text(adv.recovered.format(), style: const TextStyle(color: Colors.green))),
                                 DataCell(Text(adv.remaining.format(), style: TextStyle(fontWeight: FontWeight.bold, color: adv.remaining.isZero ? Colors.green : Colors.red))),

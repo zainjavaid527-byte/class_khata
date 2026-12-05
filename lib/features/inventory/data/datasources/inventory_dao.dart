@@ -286,13 +286,31 @@ class InventoryDao {
             ),
           );
 
-      // 2. Reduce supplier balance
+      // 2. Reduce supplier balance & allocate payment FIFO across unpaid purchase bills
       final newBalance = supplier.currentBalancePaisa - amountPaisa;
       await (_db.update(_db.suppliersTable)..where((t) => t.id.equals(supplierId))).write(
         SuppliersTableCompanion(
           currentBalancePaisa: Value(newBalance),
         ),
       );
+
+      final supplierPurchases = await (_db.select(_db.purchasesTable)
+            ..where((t) => t.supplierId.equals(supplierId))
+            ..orderBy([(t) => OrderingTerm.asc(t.purchaseDate), (t) => OrderingTerm.asc(t.id)]))
+          .get();
+      var unallocatedPaisa = amountPaisa;
+      for (final p in supplierPurchases) {
+        if (unallocatedPaisa <= 0) break;
+        final billRemaining = p.totalAmountPaisa - p.paidAmountPaisa;
+        if (billRemaining <= 0) continue;
+        final applyPaisa = unallocatedPaisa < billRemaining ? unallocatedPaisa : billRemaining;
+        await (_db.update(_db.purchasesTable)..where((t) => t.id.equals(p.id))).write(
+          PurchasesTableCompanion(
+            paidAmountPaisa: Value(p.paidAmountPaisa + applyPaisa),
+          ),
+        );
+        unallocatedPaisa -= applyPaisa;
+      }
 
       // 3. Create Cash Book Outflow entry in the exact same transaction
       await _db.into(_db.cashBookEntriesTable).insert(
@@ -464,6 +482,7 @@ class InventoryDao {
     String? notes,
     required List<({int itemId, int quantity, int unitCostPaisa, int unitPricePaisa})> items,
     required int createdBy,
+    bool allowNegativeStock = false,
   }) async {
     return _db.transaction(() async {
       // 1. Insert Sales header
@@ -500,6 +519,11 @@ class InventoryDao {
             );
 
         final item = await getItemById(it.itemId);
+        if (!allowNegativeStock && item.quantityOnHand < it.quantity) {
+          throw StateError(
+            'Insufficient stock for "${item.name}": available ${item.quantityOnHand}, requested ${it.quantity}.',
+          );
+        }
         final newQty = item.quantityOnHand - it.quantity;
 
         // Deduct inventory stock
@@ -523,13 +547,17 @@ class InventoryDao {
             );
       }
 
-      // 3. Insert Cash Book inflow if payment received
-      if (paidAmountPaisa > 0) {
+      // 3. Insert Cash Book inflow for net cash retained (excluding change returned to customer)
+      final rawCashInflow = paidAmountPaisa - changeAmountPaisa;
+      final netCashInflow = rawCashInflow <= 0
+          ? 0
+          : (rawCashInflow > netAmountPaisa ? netAmountPaisa : rawCashInflow);
+      if (netCashInflow > 0) {
         await _db.into(_db.cashBookEntriesTable).insert(
               CashBookEntriesTableCompanion.insert(
                 entryType: 'inflow',
                 category: 'inventory_sale',
-                amountPaisa: paidAmountPaisa,
+                amountPaisa: netCashInflow,
                 description: 'Store Sale: $saleNumber ($customerName)',
                 paymentMode: Value(paymentMode),
                 referenceId: Value(saleId),
@@ -665,14 +693,23 @@ class InventoryDao {
       if (feeVoucherId != null) {
         final voucher =
             await (_db.select(_db.feeVouchersTable)..where((t) => t.id.equals(feeVoucherId))).getSingle();
+        if (voucher.status == 'cancelled') {
+          throw StateError('Cannot charge item to cancelled fee voucher ${voucher.voucherNumber}.');
+        }
         final totalCharge = quantity * unitPricePaisa;
         final updatedBase = voucher.baseAmountPaisa + totalCharge;
         final updatedTotal = voucher.totalDuePaisa + totalCharge;
+        final updatedStatus = voucher.amountPaidPaisa >= updatedTotal
+            ? 'paid'
+            : (voucher.amountPaidPaisa > 0
+                ? 'partial'
+                : (voucher.status == 'overdue' ? 'overdue' : 'unpaid'));
 
         await (_db.update(_db.feeVouchersTable)..where((t) => t.id.equals(feeVoucherId))).write(
           FeeVouchersTableCompanion(
             baseAmountPaisa: Value(updatedBase),
             totalDuePaisa: Value(updatedTotal),
+            status: Value(updatedStatus),
           ),
         );
       } else if (unitPricePaisa > 0 && quantity > 0) {
@@ -753,9 +790,12 @@ class InventoryDao {
       // 5. Delete all catalog items
       await _db.delete(_db.inventoryItemsTable).go();
 
-      // 6. Delete linked Cash Book inflow/outflow entries for purchases and sales
+      // 6. Delete linked Cash Book inflow/outflow entries for purchases, sales, and Udhar recoveries
       await (_db.delete(_db.cashBookEntriesTable)
-            ..where((t) => t.category.equals('inventory') | t.category.equals('inventory_sale')))
+            ..where((t) =>
+                t.category.equals('inventory') |
+                t.category.equals('inventory_sale') |
+                t.category.equals('inventory_sale_udhar_recovery')))
           .go();
     });
   }

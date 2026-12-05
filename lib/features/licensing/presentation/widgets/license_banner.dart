@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/license_entities.dart';
@@ -60,7 +61,8 @@ class LicenseBanner extends ConsumerWidget {
             borderColor = isDark ? const Color(0xFF115E59) : Colors.teal.shade200;
           }
           icon = Icons.timer_outlined;
-          text = 'Trial Mode: ${info.daysRemaining} day${info.daysRemaining == 1 ? '' : 's'} remaining.';
+          text =
+              '7-Day Free Trial: ${info.daysRemaining} day${info.daysRemaining == 1 ? '' : 's'} remaining  •  Device ID: ${info.machineId}';
         }
 
         return Container(
@@ -83,6 +85,21 @@ class LicenseBanner extends ConsumerWidget {
                   ),
                 ),
               ),
+              IconButton(
+                tooltip: 'Copy Device ID (${info.machineId})',
+                icon: Icon(Icons.copy, size: 15, color: textColor),
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: info.machineId));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Device ID copied: ${info.machineId}'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(width: 4),
               OutlinedButton.icon(
                 icon: const Icon(Icons.vpn_key_outlined, size: 14),
                 label: const Text('Activate License'),

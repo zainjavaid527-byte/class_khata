@@ -25,10 +25,25 @@ class _SalaryStructureDialogState extends ConsumerState<SalaryStructureDialog> {
   final _baseAmountCtrl = TextEditingController();
   final _allowancesCtrl = TextEditingController(text: '0');
   final _deductionsCtrl = TextEditingController(text: '0');
-  String _structureType = 'fixed_monthly';
+  String _structureType = 'fixed';
   bool _isLoading = false;
   bool _isSaving = false;
   String? _errorMessage;
+
+  static String _normalizeStructureType(String raw) {
+    return switch (raw) {
+      'fixed' || 'fixed_monthly' => 'fixed',
+      'per_class' || 'per_period' => 'per_class',
+      'per_hour' || 'hourly' => 'per_hour',
+      _ => 'fixed',
+    };
+  }
+
+  static String _formatRupeesInput(Money amount) {
+    return amount.paisa % 100 == 0
+        ? (amount.paisa ~/ 100).toString()
+        : (amount.paisa / 100).toStringAsFixed(2);
+  }
 
   @override
   void initState() {
@@ -38,16 +53,21 @@ class _SalaryStructureDialogState extends ConsumerState<SalaryStructureDialog> {
 
   Future<void> _loadExistingStructure() async {
     setState(() => _isLoading = true);
-    final struct = await ref.read(staffSalaryStructureProvider(widget.staff.id).future);
-    if (struct != null && mounted) {
-      _baseAmountCtrl.text = (struct.baseAmount.paisa / 100).toStringAsFixed(0);
-      _allowancesCtrl.text = (struct.allowances.paisa / 100).toStringAsFixed(0);
-      _deductionsCtrl.text = (struct.deductions.paisa / 100).toStringAsFixed(0);
-      _structureType = struct.structureType;
-    } else {
-      _baseAmountCtrl.text = '35000';
+    try {
+      final struct = await ref.read(staffSalaryStructureProvider(widget.staff.id).future);
+      if (struct != null && mounted) {
+        _baseAmountCtrl.text = _formatRupeesInput(struct.baseAmount);
+        _allowancesCtrl.text = _formatRupeesInput(struct.allowances);
+        _deductionsCtrl.text = _formatRupeesInput(struct.deductions);
+        _structureType = _normalizeStructureType(struct.structureType);
+      } else {
+        _baseAmountCtrl.text = '35000';
+      }
+    } catch (e) {
+      if (mounted) _errorMessage = 'Could not load existing salary structure: $e';
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
-    if (mounted) setState(() => _isLoading = false);
   }
 
   @override
@@ -65,6 +85,10 @@ class _SalaryStructureDialogState extends ConsumerState<SalaryStructureDialog> {
 
     if (baseRupees <= 0) {
       setState(() => _errorMessage = 'Base pay must be greater than zero.');
+      return;
+    }
+    if (allowRupees < 0 || dedRupees < 0) {
+      setState(() => _errorMessage = 'Allowances and deductions cannot be negative.');
       return;
     }
 
@@ -158,9 +182,9 @@ class _SalaryStructureDialogState extends ConsumerState<SalaryStructureDialog> {
                     border: OutlineInputBorder(),
                   ),
                   items: const [
-                    DropdownMenuItem(value: 'fixed_monthly', child: Text('Fixed Monthly Salary')),
-                    DropdownMenuItem(value: 'per_period', child: Text('Per Period / Lecture Basis')),
-                    DropdownMenuItem(value: 'hourly', child: Text('Hourly Rate')),
+                    DropdownMenuItem(value: 'fixed', child: Text('Fixed Monthly Salary')),
+                    DropdownMenuItem(value: 'per_class', child: Text('Per Class / Lecture Basis')),
+                    DropdownMenuItem(value: 'per_hour', child: Text('Hourly Rate')),
                   ],
                   onChanged: (val) {
                     if (val != null) setState(() => _structureType = val);
