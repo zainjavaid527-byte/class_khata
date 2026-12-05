@@ -20,6 +20,8 @@ import '../../domain/services/staff_profile_service.dart';
 import '../providers/payroll_providers.dart';
 import '../widgets/advance_form_dialog.dart';
 import '../widgets/payslip_dialog.dart';
+import '../widgets/quick_add_staff_dialog.dart';
+import '../widgets/salary_structure_dialog.dart';
 import '../widgets/staff_form_dialog.dart';
 import '../widgets/staff_terms_editor_dialog.dart';
 
@@ -45,6 +47,23 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
   void dispose() {
     _tabController.dispose();
     super.dispose();
+  }
+
+  Future<void> _openQuickAddStaffDialog() async {
+    final staff = await showDialog<StaffMember>(
+      context: context,
+      builder: (_) => const QuickAddStaffDialog(),
+    );
+    if (staff != null && mounted) {
+      ref.invalidate(staffListProvider);
+      ref.invalidate(payrollRunsListProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Staff member "${staff.name}" added successfully with salary structure!'),
+          backgroundColor: Colors.green.shade700,
+        ),
+      );
+    }
   }
 
   Future<void> _openAddStaffDialog() async {
@@ -90,6 +109,19 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
   }
 
   Future<void> _runMonthlyPayroll() async {
+    final staffList = await ref.read(staffListProvider.future);
+    if (staffList.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cannot generate payroll: No staff members registered. Please add staff members first using "Quick Add Staff".'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() => _isGeneratingRuns = true);
     final month = ref.read(selectedPayrollMonthProvider);
     final currentUser = ref.read(authSessionNotifierProvider);
@@ -98,7 +130,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
     final res = await runUseCase(
       userPermissions: currentUser?.permissions ?? {Permission.payrollRun},
       monthYear: month,
-      createdBy: currentUser?.id ?? 1,
+      createdBy: currentUser?.id ?? 2,
     );
 
     if (!mounted) return;
@@ -111,7 +143,8 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
           SnackBar(
             content: Text(count > 0
                 ? 'Generated $count payroll records for $month.'
-                : 'Payroll records already up to date for $month.'),
+                : 'All staff members are already up to date for $month.'),
+            backgroundColor: count > 0 ? Colors.green.shade700 : Colors.blue.shade700,
           ),
         );
       },
@@ -132,69 +165,91 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
 
     return Scaffold(
       body: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header & Action Bar
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // Header & Action Bar (Responsive Wrap)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       'Payroll & Staff Management',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: headingColor),
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: headingColor),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       'Staff profiles, salary structures, advances, monthly payroll runs, and payslips.',
-                      style: TextStyle(color: textMutedColor, fontSize: 13),
+                      style: TextStyle(color: textMutedColor, fontSize: 12),
                     ),
                   ],
                 ),
-                Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     OutlinedButton.icon(
-                      icon: const Icon(Icons.gavel, size: 16),
-                      label: const Text('Staff Terms & Rules'),
+                      icon: const Icon(Icons.gavel, size: 14),
+                      label: const Text('Staff Terms & Rules', style: TextStyle(fontSize: 11.5)),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: isDark ? AppColors.darkBorder : AppColors.accent),
                         foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.accent,
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: () => showDialog<bool>(
                         context: context,
                         builder: (_) => const StaffTermsEditorDialog(),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     OutlinedButton.icon(
-                      icon: const Icon(Icons.money_off, size: 16),
-                      label: const Text('Issue Advance'),
+                      icon: const Icon(Icons.money_off, size: 14),
+                      label: const Text('Issue Advance', style: TextStyle(fontSize: 11.5)),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: isDark ? AppColors.darkBorder : AppColors.accent),
                         foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.accent,
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: () => showDialog<bool>(
                         context: context,
                         builder: (_) => const AdvanceFormDialog(),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    PrimaryButton(
-                      label: 'Add Staff Member',
-                      icon: Icons.person_add,
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.description_outlined, size: 14),
+                      label: const Text('Full Dossier', style: TextStyle(fontSize: 11.5)),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                       onPressed: _openAddStaffDialog,
+                    ),
+                    PrimaryButton(
+                      label: 'Quick Add Staff',
+                      icon: Icons.flash_on,
+                      onPressed: _openQuickAddStaffDialog,
                     ),
                   ],
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
 
             // Tab bar
             Container(
+              height: 38,
               decoration: BoxDecoration(border: Border(bottom: BorderSide(color: borderColor))),
               child: TabBar(
                 controller: _tabController,
@@ -203,7 +258,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
                 labelColor: isDark ? AppColors.accentLight : AppColors.accent,
                 unselectedLabelColor: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                 indicatorColor: isDark ? AppColors.accentLight : AppColors.accent,
-                indicatorWeight: 3,
+                indicatorWeight: 2.5,
                 tabs: const [
                   Tab(text: 'Monthly Payroll Register'),
                   Tab(text: 'Staff Directory'),
@@ -211,7 +266,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
 
             // Tab Views
             Expanded(
@@ -279,77 +334,63 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
           VoidCallback? onTap,
           bool isSelected = false,
         }) {
-          return Expanded(
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: AppColors.cardBg(context),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isSelected ? color : AppColors.borderCol(context),
-                    width: isSelected ? 1.8 : 1.0,
+          return InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.cardBg(context),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isSelected ? color : AppColors.borderCol(context),
+                  width: isSelected ? 1.6 : 1.0,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Icon(icon, color: color, size: 18),
                   ),
-                  boxShadow: [
-                    if (isSelected)
-                      BoxShadow(
-                        color: color.withValues(alpha: 0.12),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: textMutedColor,
+                        ),
                       ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
+                      const SizedBox(height: 2),
+                      Text(
+                        value,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                          color: headingColor,
+                        ),
                       ),
-                      child: Icon(icon, color: color, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            title,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: textMutedColor,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            value,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: headingColor,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitle,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: color,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: color,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
             ),
           );
@@ -357,71 +398,83 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
 
         return Column(
           children: [
-            // Top Analytics KPI Summary Cards
-            Row(
-              children: [
-                buildKpiCard(
-                  title: 'Total Monthly Payroll',
-                  value: Money(totalPayrollPaisa).format(),
-                  subtitle: 'Gross: ${Money(totalGrossPaisa).format()}',
-                  icon: Icons.account_balance_wallet_outlined,
-                  color: AppColors.accent,
-                  onTap: () => setState(() => _payrollFilter = 'all'),
-                  isSelected: _payrollFilter == 'all',
-                ),
-                const SizedBox(width: 12),
-                buildKpiCard(
-                  title: 'Paid Salaries',
-                  value: Money(totalPaidPaisa).format(),
-                  subtitle: '$paidCount Staff Disbursed',
-                  icon: Icons.check_circle_outline,
-                  color: Colors.green,
-                  onTap: () => setState(() => _payrollFilter = 'paid'),
-                  isSelected: _payrollFilter == 'paid',
-                ),
-                const SizedBox(width: 12),
-                buildKpiCard(
-                  title: 'Pending Disbursement',
-                  value: Money(totalPendingPaisa).format(),
-                  subtitle: '$pendingCount Staff Pending',
-                  icon: Icons.pending_actions_outlined,
-                  color: Colors.orange.shade800,
-                  onTap: () => setState(() => _payrollFilter = 'pending'),
-                  isSelected: _payrollFilter == 'pending',
-                ),
-                const SizedBox(width: 12),
-                buildKpiCard(
-                  title: 'Advance Deductions',
-                  value: Money(totalAdvanceRecoveryPaisa).format(),
-                  subtitle: 'Total Recovered from Advance',
-                  icon: Icons.price_check_outlined,
-                  color: Colors.deepPurple,
-                ),
-              ],
+            // Top Analytics KPI Summary Cards (Scrollable horizontal strip)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  buildKpiCard(
+                    title: 'Total Monthly Payroll',
+                    value: Money(totalPayrollPaisa).format(),
+                    subtitle: 'Gross: ${Money(totalGrossPaisa).format()}',
+                    icon: Icons.account_balance_wallet_outlined,
+                    color: AppColors.accent,
+                    onTap: () => setState(() => _payrollFilter = 'all'),
+                    isSelected: _payrollFilter == 'all',
+                  ),
+                  const SizedBox(width: 8),
+                  buildKpiCard(
+                    title: 'Paid Salaries',
+                    value: Money(totalPaidPaisa).format(),
+                    subtitle: '$paidCount Staff Disbursed',
+                    icon: Icons.check_circle_outline,
+                    color: Colors.green,
+                    onTap: () => setState(() => _payrollFilter = 'paid'),
+                    isSelected: _payrollFilter == 'paid',
+                  ),
+                  const SizedBox(width: 8),
+                  buildKpiCard(
+                    title: 'Pending Disbursement',
+                    value: Money(totalPendingPaisa).format(),
+                    subtitle: '$pendingCount Staff Pending',
+                    icon: Icons.pending_actions_outlined,
+                    color: Colors.orange.shade800,
+                    onTap: () => setState(() => _payrollFilter = 'pending'),
+                    isSelected: _payrollFilter == 'pending',
+                  ),
+                  const SizedBox(width: 8),
+                  buildKpiCard(
+                    title: 'Advance Deductions',
+                    value: Money(totalAdvanceRecoveryPaisa).format(),
+                    subtitle: 'Total Recovered',
+                    icon: Icons.price_check_outlined,
+                    color: Colors.deepPurple,
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
 
-            // Controls & Filter Bar
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // Controls & Filter Bar (Responsive Wrap)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                       decoration: BoxDecoration(
                         color: AppColors.cardBg(context),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: AppColors.borderCol(context)),
                       ),
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.calendar_month, size: 16, color: AppColors.accent),
-                          const SizedBox(width: 8),
-                          const Text('Payroll Month: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                          const Icon(Icons.calendar_month, size: 15, color: AppColors.accent),
+                          const SizedBox(width: 6),
+                          const Text('Month: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                           DropdownButton<String>(
                             value: selectedMonth,
+                            isDense: true,
                             underline: const SizedBox.shrink(),
+                            style: TextStyle(fontSize: 12, color: headingColor),
                             items: List.generate(12, (i) {
                               final dt = DateTime.now().subtract(Duration(days: 30 * i));
                               final val = '${dt.year}-${dt.month.toString().padLeft(2, '0')}';
@@ -436,25 +489,30 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
                         ],
                       ),
                     ),
-                    const SizedBox(width: 12),
                     ElevatedButton.icon(
                       icon: _isGeneratingRuns
-                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Icon(Icons.calculate, size: 16),
-                      label: const Text('Run Monthly Payroll'),
+                          ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.calculate, size: 15),
+                      label: const Text('Run Monthly Payroll', style: TextStyle(fontSize: 12)),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                       onPressed: _isGeneratingRuns ? null : _runMonthlyPayroll,
                     ),
                   ],
                 ),
                 // Status Filter Segment
                 Container(
-                  padding: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     color: AppColors.cardBg(context),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: AppColors.borderCol(context)),
                   ),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       _buildFilterChip('All (${runs.length})', 'all'),
                       _buildFilterChip('Paid ($paidCount)', 'paid'),
@@ -470,20 +528,104 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
             Expanded(
               child: runs.isEmpty
                   ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.request_quote_outlined, size: 48, color: AppColors.textMuted),
-                          const SizedBox(height: 12),
-                          Text('No payroll generated for $selectedMonth yet.', style: const TextStyle(color: AppColors.textMuted)),
-                          const SizedBox(height: 8),
-                          ElevatedButton.icon(
-                            icon: const Icon(Icons.play_arrow, size: 16),
-                            label: const Text('Generate Payroll for this Month'),
-                            onPressed: _runMonthlyPayroll,
+                      child: () {
+                        final staffList = ref.watch(staffListProvider).asData?.value ?? [];
+                        if (staffList.isEmpty) {
+                          return Container(
+                            constraints: const BoxConstraints(maxWidth: 480),
+                            padding: const EdgeInsets.all(28),
+                            decoration: BoxDecoration(
+                              color: AppColors.cardBg(context),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.borderCol(context)),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.accentLight,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(Icons.people_outline, size: 36, color: AppColors.accent),
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'No Staff Registered Yet',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.headingCol(context),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'To generate monthly payroll, first add your teachers and staff members with their base salary.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                                ),
+                                const SizedBox(height: 20),
+                                Wrap(
+                                  spacing: 12,
+                                  runSpacing: 8,
+                                  alignment: WrapAlignment.center,
+                                  children: [
+                                    PrimaryButton(
+                                      label: 'Quick Add Staff',
+                                      icon: Icons.flash_on,
+                                      onPressed: _openQuickAddStaffDialog,
+                                    ),
+                                    OutlinedButton.icon(
+                                      icon: const Icon(Icons.description_outlined, size: 16),
+                                      label: const Text('Full Staff Dossier'),
+                                      onPressed: _openAddStaffDialog,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+
+                        return Container(
+                          constraints: const BoxConstraints(maxWidth: 460),
+                          padding: const EdgeInsets.all(28),
+                          decoration: BoxDecoration(
+                            color: AppColors.cardBg(context),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.borderCol(context)),
                           ),
-                        ],
-                      ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.calculate_outlined, size: 48, color: AppColors.accent),
+                              const SizedBox(height: 14),
+                              Text(
+                                'Ready to Generate Payroll for $selectedMonth',
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.headingCol(context),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '${staffList.length} staff member(s) registered. Click below to compute net salary, allowances, advance recoveries, and payslips.',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+                              ),
+                              const SizedBox(height: 20),
+                              PrimaryButton(
+                                label: 'Generate Payroll for this Month',
+                                icon: Icons.play_arrow,
+                                isLoading: _isGeneratingRuns,
+                                onPressed: _runMonthlyPayroll,
+                              ),
+                            ],
+                          ),
+                        );
+                      }(),
                     )
                   : displayedRuns.isEmpty
                       ? Center(
@@ -507,10 +649,23 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: AppColors.borderCol(context)),
                           ),
-                          child: SingleChildScrollView(
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: DataTable(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              return Scrollbar(
+                                thumbVisibility: true,
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.vertical,
+                                  child: Scrollbar(
+                                    thumbVisibility: true,
+                                    notificationPredicate: (notif) => notif.depth == 1,
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                                        child: DataTable(
+                                          headingRowHeight: 38,
+                                          dataRowMinHeight: 40,
+                                          dataRowMaxHeight: 44,
                                 columns: const [
                                   DataColumn(label: Text('Staff Name', style: TextStyle(fontWeight: FontWeight.bold))),
                                   DataColumn(label: Text('Designation', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -617,6 +772,11 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
                             ),
                           ),
                         ),
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
           ],
         );
@@ -659,18 +819,46 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
       data: (staffList) {
         if (staffList.isEmpty) {
           return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.people_outline, size: 48, color: AppColors.textMuted),
-                const SizedBox(height: 12),
-                const Text('No staff members registered yet.', style: TextStyle(color: AppColors.textMuted)),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: _openAddStaffDialog,
-                  child: const Text('Add First Staff Member'),
-                ),
-              ],
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 440),
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(
+                color: AppColors.cardBg(context),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.borderCol(context)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.people_outline, size: 48, color: AppColors.textMuted),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No Staff Members Registered Yet',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Add your teachers and administrative staff members here.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 10,
+                    children: [
+                      PrimaryButton(
+                        label: 'Quick Add Staff',
+                        icon: Icons.flash_on,
+                        onPressed: _openQuickAddStaffDialog,
+                      ),
+                      OutlinedButton(
+                        onPressed: _openAddStaffDialog,
+                        child: const Text('Full Dossier'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           );
         }
@@ -681,47 +869,76 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: AppColors.borderCol(context)),
           ),
-          child: SingleChildScrollView(
-            child: DataTable(
-              columns: const [
-                DataColumn(label: Text('Staff Code', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Name', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Phone', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Designation', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('CNIC', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Joined Date', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Actions', style: TextStyle(fontWeight: FontWeight.bold))),
-              ],
-              rows: staffList.map((s) {
-                return DataRow(
-                  cells: [
-                    DataCell(Text(s.staffCode, style: const TextStyle(fontWeight: FontWeight.bold))),
-                    DataCell(Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-                    DataCell(Text(s.phone)),
-                    DataCell(Text(s.designation)),
-                    DataCell(Text(s.cnic ?? '-')),
-                    DataCell(Text('${s.joiningDate.day}/${s.joiningDate.month}/${s.joiningDate.year}')),
-                    DataCell(StatusBadge(
-                      label: s.status.name.toUpperCase(),
-                      type: s.status == StaffStatus.active ? StatusBadgeType.active : StatusBadgeType.inactive,
-                    )),
-                    DataCell(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.print, size: 18, color: AppColors.accent),
-                            tooltip: 'Print 2-Page Registration Dossier & Agreement',
-                            onPressed: () => _printStaffDossier(s),
-                          ),
-                        ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return Scrollbar(
+                thumbVisibility: true,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.vertical,
+                  child: Scrollbar(
+                    thumbVisibility: true,
+                    notificationPredicate: (notif) => notif.depth == 1,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                        child: DataTable(
+                          headingRowHeight: 38,
+                          dataRowMinHeight: 40,
+                          dataRowMaxHeight: 44,
+                          columns: const [
+                            DataColumn(label: Text('Staff Code', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Name', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Phone', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Designation', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('CNIC', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Joined Date', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Actions', style: TextStyle(fontWeight: FontWeight.bold))),
+                          ],
+                          rows: staffList.map((s) {
+                            return DataRow(
+                              cells: [
+                                DataCell(Text(s.staffCode, style: const TextStyle(fontWeight: FontWeight.bold))),
+                                DataCell(Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600))),
+                                DataCell(Text(s.phone)),
+                                DataCell(Text(s.designation)),
+                                DataCell(Text(s.cnic ?? '-')),
+                                DataCell(Text('${s.joiningDate.day}/${s.joiningDate.month}/${s.joiningDate.year}')),
+                                DataCell(StatusBadge(
+                                  label: s.status.name.toUpperCase(),
+                                  type: s.status == StaffStatus.active ? StatusBadgeType.active : StatusBadgeType.inactive,
+                                )),
+                                DataCell(
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        icon: const Icon(Icons.currency_exchange, size: 18, color: Colors.green),
+                                        tooltip: 'Configure Salary & Allowances',
+                                        onPressed: () => showDialog<bool>(
+                                          context: context,
+                                          builder: (_) => SalaryStructureDialog(staff: s),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.print, size: 18, color: AppColors.accent),
+                                        tooltip: 'Print 2-Page Registration Dossier & Agreement',
+                                        onPressed: () => _printStaffDossier(s),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          }).toList(),
+                        ),
                       ),
                     ),
-                  ],
-                );
-              }).toList(),
-            ),
+                  ),
+                ),
+              );
+            },
           ),
         );
       },
@@ -762,34 +979,55 @@ class _PayrollPageState extends ConsumerState<PayrollPage> with SingleTickerProv
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: AppColors.borderCol(context)),
           ),
-          child: SingleChildScrollView(
-            child: DataTable(
-              columns: const [
-                DataColumn(label: Text('Advance ID', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Staff ID', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Issued Amount', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Recovered', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Remaining Balance', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Issue Date', style: TextStyle(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.bold))),
-              ],
-              rows: advances.map((adv) {
-                return DataRow(
-                  cells: [
-                    DataCell(Text('#ADV-${adv.id.toString().padLeft(4, '0')}', style: const TextStyle(fontWeight: FontWeight.bold))),
-                    DataCell(Text('Staff #${adv.staffId}')),
-                    DataCell(Text(adv.amount.format(), style: const TextStyle(fontWeight: FontWeight.w600))),
-                    DataCell(Text(adv.recovered.format(), style: const TextStyle(color: Colors.green))),
-                    DataCell(Text(adv.remaining.format(), style: TextStyle(fontWeight: FontWeight.bold, color: adv.remaining.isZero ? Colors.green : Colors.red))),
-                    DataCell(Text('${adv.issueDate.day}/${adv.issueDate.month}/${adv.issueDate.year}')),
-                    DataCell(StatusBadge(
-                      label: adv.isFullyRecovered ? 'RECOVERED' : 'OUTSTANDING',
-                      type: adv.isFullyRecovered ? StatusBadgeType.paid : StatusBadgeType.pending,
-                    )),
-                  ],
-                );
-              }).toList(),
-            ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return Scrollbar(
+                thumbVisibility: true,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.vertical,
+                  child: Scrollbar(
+                    thumbVisibility: true,
+                    notificationPredicate: (notif) => notif.depth == 1,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                        child: DataTable(
+                          headingRowHeight: 38,
+                          dataRowMinHeight: 40,
+                          dataRowMaxHeight: 44,
+                          columns: const [
+                            DataColumn(label: Text('Advance ID', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Staff ID', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Issued Amount', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Recovered', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Remaining Balance', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Issue Date', style: TextStyle(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.bold))),
+                          ],
+                          rows: advances.map((adv) {
+                            return DataRow(
+                              cells: [
+                                DataCell(Text('#ADV-${adv.id.toString().padLeft(4, '0')}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                                DataCell(Text('Staff #${adv.staffId}')),
+                                DataCell(Text(adv.amount.format(), style: const TextStyle(fontWeight: FontWeight.w600))),
+                                DataCell(Text(adv.recovered.format(), style: const TextStyle(color: Colors.green))),
+                                DataCell(Text(adv.remaining.format(), style: TextStyle(fontWeight: FontWeight.bold, color: adv.remaining.isZero ? Colors.green : Colors.red))),
+                                DataCell(Text('${adv.issueDate.day}/${adv.issueDate.month}/${adv.issueDate.year}')),
+                                DataCell(StatusBadge(
+                                  label: adv.isFullyRecovered ? 'RECOVERED' : 'OUTSTANDING',
+                                  type: adv.isFullyRecovered ? StatusBadgeType.paid : StatusBadgeType.pending,
+                                )),
+                              ],
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         );
       },

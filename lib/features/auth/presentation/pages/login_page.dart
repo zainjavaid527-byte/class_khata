@@ -78,6 +78,57 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
+  Future<void> _onFirstTimeUserPressed() async {
+    final checkSetup = ref.read(checkSetupUseCaseProvider);
+    final res = await checkSetup();
+    final isComplete = res.isSuccess && res.valueOrThrow;
+
+    if (!isComplete) {
+      if (mounted) context.go('/setup');
+      return;
+    }
+
+    if (!mounted) return;
+    final shouldReset = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Start Fresh Setup?'),
+        content: const Text(
+          'An academy account is already configured on this system.\n\n'
+          'To create a new account, the existing data needs to be cleared so you can run the First-Time Setup Wizard.\n\n'
+          'Do you want to reset and create a new account?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Reset & Create Account'),
+          ),
+        ],
+      ),
+    );
+
+    if ((shouldReset ?? false) && mounted) {
+      setState(() => _isLoading = true);
+      final resetResult = await ref.read(resetDatabaseUseCaseProvider).call();
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+
+      resetResult.fold(
+        onSuccess: (_) {
+          context.go('/setup');
+        },
+        onFailure: (f) {
+          setState(() => _errorMessage = f.message);
+        },
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -155,9 +206,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     const SizedBox(height: 12),
 
                     TextButton.icon(
-                      icon: const Icon(Icons.app_registration, size: 16),
-                      label: const Text('First time setup? Create Admin Account'),
-                      onPressed: () => context.go('/setup'),
+                      icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
+                      label: const Text('First time user? Create Admin Account'),
+                      onPressed: _isLoading ? null : _onFirstTimeUserPressed,
                     ),
                     const SizedBox(height: 4),
 

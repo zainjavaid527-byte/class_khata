@@ -304,5 +304,50 @@ void main() {
       expect(movements.length, 1);
       expect(movements.first.quantity, 2);
     });
+
+    test('clearAllInventoryData empties all items, movements, purchases, sales, and suppliers', () async {
+      final supplierId = await db.into(db.suppliersTable).insert(
+            SuppliersTableCompanion.insert(
+              name: 'Oxford Test Supplier',
+              createdBy: const Value(1),
+            ),
+          );
+
+      final itemId = await db.into(db.inventoryItemsTable).insert(
+            InventoryItemsTableCompanion.insert(
+              categoryId: 1,
+              name: 'Test Clearing Item',
+              quantityOnHand: const Value(10),
+              unitCostPaisa: const Value(2000),
+              createdBy: const Value(1),
+            ),
+          );
+
+      await inventoryDao.recordPurchaseTransaction(
+        purchaseNumber: 'PUR-CLR-001',
+        supplierId: supplierId,
+        items: [(itemId: itemId, quantity: 5, unitCostPaisa: 2000)],
+        paidAmountPaisa: 10000,
+        paymentMode: 'cash',
+        createdBy: 1,
+      );
+
+      expect((await db.select(db.inventoryItemsTable).get()).isNotEmpty, true);
+      expect((await db.select(db.purchasesTable).get()).isNotEmpty, true);
+      expect((await db.select(db.suppliersTable).get()).isNotEmpty, true);
+
+      await inventoryDao.clearAllInventoryData();
+
+      expect((await db.select(db.inventoryItemsTable).get()).isEmpty, true);
+      expect((await db.select(db.inventoryMovementsTable).get()).isEmpty, true);
+      expect((await db.select(db.purchasesTable).get()).isEmpty, true);
+      expect((await db.select(db.purchaseItemsTable).get()).isEmpty, true);
+      expect((await db.select(db.salesTable).get()).isEmpty, true);
+      expect((await db.select(db.saleItemsTable).get()).isEmpty, true);
+      expect((await db.select(db.suppliersTable).get()).isEmpty, true);
+      expect((await db.select(db.supplierLedgerTable).get()).isEmpty, true);
+      expect((await db.select(db.stockTakesTable).get()).isEmpty, true);
+      expect((await db.select(db.itemIssuancesTable).get()).isEmpty, true);
+    });
   });
 }

@@ -13,6 +13,7 @@ import '../../features/payroll/domain/entities/payroll_entities.dart';
 import '../../features/payroll/domain/entities/staff_profile.dart';
 import '../../features/payroll/domain/services/staff_profile_service.dart';
 import '../../features/students/domain/entities/student_entities.dart';
+import '../../features/inventory/domain/entities/inventory_entities.dart';
 import '../constants/payment_modes.dart';
 import '../money/money.dart';
 
@@ -1873,6 +1874,331 @@ class PdfDocumentService {
         },
       ),
     );
+
+    return doc.save();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. POS Sale Receipt PDF (Thermal 80mm Roll & Standard A4/A5)
+  // ---------------------------------------------------------------------------
+
+  static Future<Uint8List> generateSaleReceiptPdf({
+    required SaleRecord sale,
+    required List<SaleLineItem> items,
+    required String academyName,
+    String? academyPhone,
+    String? academyAddress,
+    PdfPageFormat format = PdfPageFormat.roll80,
+  }) async {
+    final doc = pw.Document();
+    final isThermal = format.width < 300;
+
+    final dateStr =
+        '${sale.saleDate.day.toString().padLeft(2, '0')}/${sale.saleDate.month.toString().padLeft(2, '0')}/${sale.saleDate.year} ${sale.saleDate.hour.toString().padLeft(2, '0')}:${sale.saleDate.minute.toString().padLeft(2, '0')}';
+
+    if (isThermal) {
+      doc.addPage(
+        pw.Page(
+          pageFormat: format,
+          margin: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          build: (context) {
+            return pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                pw.Center(
+                  child: pw.Text(
+                    academyName,
+                    style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+                    textAlign: pw.TextAlign.center,
+                  ),
+                ),
+                if (academyAddress != null && academyAddress.isNotEmpty)
+                  pw.Center(
+                    child: pw.Text(
+                      academyAddress,
+                      style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700),
+                      textAlign: pw.TextAlign.center,
+                    ),
+                  ),
+                if (academyPhone != null && academyPhone.isNotEmpty)
+                  pw.Center(
+                    child: pw.Text(
+                      'Tel: $academyPhone',
+                      style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700),
+                      textAlign: pw.TextAlign.center,
+                    ),
+                  ),
+                pw.SizedBox(height: 3),
+                pw.Divider(thickness: 0.8),
+                pw.Center(
+                  child: pw.Text(
+                    'POINT OF SALE RECEIPT',
+                    style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                  ),
+                ),
+                pw.Divider(thickness: 0.8),
+                pw.SizedBox(height: 2),
+                _thermalRow('Invoice No:', sale.saleNumber, bold: true),
+                _thermalRow('Date:', dateStr),
+                _thermalRow('Customer:', sale.customerName),
+                _thermalRow('Type:', sale.customerType.toUpperCase()),
+                _thermalRow('Payment:', sale.paymentMode.toUpperCase()),
+                pw.SizedBox(height: 3),
+                pw.Divider(thickness: 0.5),
+
+                // Table Header
+                pw.Row(
+                  children: [
+                    pw.Expanded(
+                      flex: 4,
+                      child: pw.Text('Item', style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold)),
+                    ),
+                    pw.Expanded(
+                      flex: 1,
+                      child: pw.Text('Qty', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold)),
+                    ),
+                    pw.Expanded(
+                      flex: 2,
+                      child: pw.Text('Rate', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold)),
+                    ),
+                    pw.Expanded(
+                      flex: 2,
+                      child: pw.Text('Total', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold)),
+                    ),
+                  ],
+                ),
+                pw.Divider(thickness: 0.5),
+
+                // Table Items
+                ...items.map((it) {
+                  return pw.Padding(
+                    padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+                    child: pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Expanded(
+                          flex: 4,
+                          child: pw.Text(it.itemName, style: const pw.TextStyle(fontSize: 7.5)),
+                        ),
+                        pw.Expanded(
+                          flex: 1,
+                          child: pw.Text('${it.quantity}', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 7.5)),
+                        ),
+                        pw.Expanded(
+                          flex: 2,
+                          child: pw.Text(it.unitPrice.format(), textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 7.5)),
+                        ),
+                        pw.Expanded(
+                          flex: 2,
+                          child: pw.Text(it.totalAmount.format(), textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 7.5)),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+
+                pw.Divider(thickness: 0.8),
+                _thermalRow('Subtotal:', sale.totalAmount.format()),
+                if (sale.discountAmount.paisa > 0)
+                  _thermalRow('Discount:', '- ${sale.discountAmount.format()}'),
+                pw.Divider(thickness: 0.5),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text('NET TOTAL:', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
+                    pw.Text(sale.netAmount.format(), style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                  ],
+                ),
+                _thermalRow('Paid Amount:', sale.paidAmount.format()),
+                if (sale.dueAmount.paisa > 0)
+                  _thermalRow('UDHAAR / DUE:', sale.dueAmount.format(), bold: true),
+                if (sale.changeAmount.paisa > 0)
+                  _thermalRow('Change Due:', sale.changeAmount.format(), bold: true),
+                if (sale.notes != null && sale.notes!.isNotEmpty) ...[
+                  pw.SizedBox(height: 3),
+                  pw.Text('Note: ${sale.notes}', style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700)),
+                ],
+                pw.SizedBox(height: 6),
+                pw.Divider(thickness: 0.5),
+                pw.Center(
+                  child: pw.Text(
+                    'Thank you for your visit!',
+                    style: pw.TextStyle(fontSize: 7.5, fontStyle: pw.FontStyle.italic),
+                  ),
+                ),
+                pw.Center(
+                  child: pw.Text(
+                    'ClassKhata Store System',
+                    style: const pw.TextStyle(fontSize: 6.5, color: PdfColors.grey600),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } else {
+      // Standard A4 / A5 receipt format
+      doc.addPage(
+        pw.Page(
+          pageFormat: format,
+          margin: const pw.EdgeInsets.all(32),
+          build: (context) {
+            return pw.Container(
+              padding: const pw.EdgeInsets.all(20),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.blueGrey700, width: 1.5),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: [
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            academyName,
+                            style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey900),
+                          ),
+                          if (academyAddress != null && academyAddress.isNotEmpty)
+                            pw.Text(academyAddress, style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+                          if (academyPhone != null && academyPhone.isNotEmpty)
+                            pw.Text('Phone: $academyPhone', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+                        ],
+                      ),
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        decoration: const pw.BoxDecoration(
+                          color: PdfColors.blueGrey800,
+                          borderRadius: pw.BorderRadius.all(pw.Radius.circular(4)),
+                        ),
+                        child: pw.Text(
+                          'SALE INVOICE',
+                          style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                  pw.SizedBox(height: 12),
+                  pw.Divider(thickness: 1.5, color: PdfColors.blueGrey700),
+                  pw.SizedBox(height: 10),
+
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          _docMetaRow('Invoice No:', sale.saleNumber, isBold: true),
+                          _docMetaRow('Date & Time:', dateStr),
+                          _docMetaRow('Payment Mode:', sale.paymentMode.toUpperCase()),
+                        ],
+                      ),
+                      pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          _docMetaRow('Customer Name:', sale.customerName, isBold: true),
+                          _docMetaRow('Customer Type:', sale.customerType.toUpperCase()),
+                          if (sale.customerPhone != null && sale.customerPhone!.isNotEmpty)
+                            _docMetaRow('Phone:', sale.customerPhone!),
+                        ],
+                      ),
+                    ],
+                  ),
+                  pw.SizedBox(height: 14),
+
+                  // Items Table
+                  pw.Table(
+                    border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+                    columnWidths: const {
+                      0: pw.FlexColumnWidth(1),
+                      1: pw.FlexColumnWidth(5),
+                      2: pw.FlexColumnWidth(2),
+                      3: pw.FlexColumnWidth(2.5),
+                      4: pw.FlexColumnWidth(2.5),
+                    },
+                    children: [
+                      pw.TableRow(
+                        decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                        children: [
+                          _dossierCell('#', bold: true),
+                          _dossierCell('Item Description', bold: true),
+                          _dossierCell('Quantity', bold: true),
+                          _dossierCell('Unit Price', bold: true),
+                          _dossierCell('Total Amount', bold: true),
+                        ],
+                      ),
+                      ...items.asMap().entries.map((entry) {
+                        final idx = entry.key + 1;
+                        final it = entry.value;
+                        return pw.TableRow(
+                          children: [
+                            _dossierCell('$idx'),
+                            _dossierCell(it.itemName),
+                            _dossierCell('${it.quantity}'),
+                            _dossierCell(it.unitPrice.format()),
+                            _dossierCell(it.totalAmount.format(), bold: true),
+                          ],
+                        );
+                      }),
+                    ],
+                  ),
+                  pw.SizedBox(height: 12),
+
+                  // Summary Box
+                  pw.Align(
+                    alignment: pw.Alignment.centerRight,
+                    child: pw.Container(
+                      width: 240,
+                      padding: const pw.EdgeInsets.all(10),
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border.all(color: PdfColors.grey400, width: 0.5),
+                        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+                      ),
+                      child: pw.Column(
+                        children: [
+                          _thermalRow('Subtotal:', sale.totalAmount.format()),
+                          if (sale.discountAmount.paisa > 0)
+                            _thermalRow('Discount:', '- ${sale.discountAmount.format()}'),
+                          pw.Divider(thickness: 0.8),
+                          _thermalRow('Net Total:', sale.netAmount.format(), bold: true),
+                          _thermalRow('Paid Amount:', sale.paidAmount.format()),
+                          if (sale.dueAmount.paisa > 0)
+                            _thermalRow('UDHAAR / DUE:', sale.dueAmount.format(), bold: true),
+                          if (sale.changeAmount.paisa > 0)
+                            _thermalRow('Change Due:', sale.changeAmount.format(), bold: true),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  pw.Spacer(),
+                  pw.Divider(thickness: 0.8, color: PdfColors.grey400),
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text('Authorized Signature: __________________', style: const pw.TextStyle(fontSize: 8)),
+                      pw.Text('Customer Signature: __________________', style: const pw.TextStyle(fontSize: 8)),
+                    ],
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Center(
+                    child: pw.Text(
+                      'Thank you for your business! Powered by ClassKhata',
+                      style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    }
 
     return doc.save();
   }

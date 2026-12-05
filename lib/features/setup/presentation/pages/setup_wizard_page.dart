@@ -47,6 +47,18 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
   final _step2Key = GlobalKey<FormState>();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final checkSetup = ref.read(checkSetupUseCaseProvider);
+      final res = await checkSetup();
+      if (res.isSuccess && res.valueOrThrow == true && mounted) {
+        context.go('/login');
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _academyNameCtrl.dispose();
     _taglineCtrl.dispose();
@@ -94,6 +106,49 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
         _errorMessage = f.message;
       }),
     );
+  }
+
+  Future<void> _resetAndStartFresh() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset Setup?'),
+        content: const Text(
+          'This will clear the previous setup data so you can set up your academy and admin account from scratch.\n\n'
+          'Do you wish to continue?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Reset Setup'),
+          ),
+        ],
+      ),
+    );
+
+    if ((confirmed ?? false) && mounted) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+      final res = await ref.read(resetDatabaseUseCaseProvider).call();
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      res.fold(
+        onSuccess: (_) {
+          setState(() {
+            _step = 0;
+            _errorMessage = null;
+          });
+        },
+        onFailure: (f) => setState(() => _errorMessage = f.message),
+      );
+    }
   }
 
   @override
@@ -169,6 +224,14 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
               }
             },
           ),
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton.icon(
+              icon: const Icon(Icons.login, size: 16),
+              label: const Text('Already set up? Go to Sign In'),
+              onPressed: () => context.go('/login'),
+            ),
+          ),
         ],
       ),
     );
@@ -189,7 +252,28 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
 
           if (_errorMessage != null) ...[
             ErrorBanner(message: _errorMessage!),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            if (_errorMessage!.contains('already been completed') ||
+                _errorMessage!.contains('re-initialization')) ...[
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.arrow_back, size: 16),
+                    label: const Text('Return to Login'),
+                    onPressed: () => context.go('/login'),
+                  ),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                    icon: const Icon(Icons.refresh, size: 16),
+                    label: const Text('Reset & Start Fresh'),
+                    onPressed: _resetAndStartFresh,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 4),
           ],
 
           AppTextField(
@@ -259,6 +343,14 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton.icon(
+              icon: const Icon(Icons.login, size: 16),
+              label: const Text('Already have an admin account? Sign In'),
+              onPressed: () => context.go('/login'),
+            ),
           ),
         ],
       ),
@@ -358,3 +450,4 @@ class _SetupWizardPageState extends ConsumerState<SetupWizardPage> {
     );
   }
 }
+

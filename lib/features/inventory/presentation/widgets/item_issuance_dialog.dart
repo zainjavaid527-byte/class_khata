@@ -113,6 +113,7 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
     res.fold(
       onSuccess: (_) {
         ref.invalidate(itemIssuancesProvider);
+        ref.invalidate(allInventoryItemsProvider);
         ref.invalidate(inventoryItemsProvider);
         ref.invalidate(inventoryMovementsProvider);
         ref.invalidate(stockValuationProvider);
@@ -132,7 +133,7 @@ class _ItemIssuanceDialogState extends ConsumerState<ItemIssuanceDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final itemsAsync = ref.watch(inventoryItemsProvider);
+    final itemsAsync = ref.watch(allInventoryItemsProvider);
     final studentsAsync = ref.watch(studentsListProvider);
     final staffAsync = ref.watch(staffListProvider);
     final vouchersAsync = ref.watch(vouchersListProvider);

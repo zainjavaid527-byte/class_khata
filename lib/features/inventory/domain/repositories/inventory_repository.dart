@@ -6,18 +6,40 @@ import '../../../../core/money/money.dart';
 import '../entities/inventory_entities.dart';
 
 abstract interface class InventoryRepository {
-  // Categories
+  // Brands
+  Future<Result<List<Brand>>> getBrands();
+  Future<Result<Brand>> createBrand({
+    required String name,
+    String? description,
+    required int createdBy,
+  });
+  Future<Result<void>> deleteBrand(int id);
+
+  // Categories & Sub-Categories
   Future<Result<List<InventoryCategory>>> getCategories();
   Future<Result<InventoryCategory>> createCategory({
     required String name,
     String? description,
     required int createdBy,
   });
+  Future<Result<void>> deleteCategory(int id);
+
+  Future<Result<List<InventorySubCategory>>> getSubCategories({int? categoryId});
+  Future<Result<InventorySubCategory>> createSubCategory({
+    required int categoryId,
+    required String name,
+    String? description,
+    required int createdBy,
+  });
+  Future<Result<void>> deleteSubCategory(int id);
 
   // Items
-  Future<Result<List<InventoryItem>>> getItems({int? categoryId, bool? lowStockOnly});
+  Future<Result<List<InventoryItem>>> getItems({int? categoryId, int? brandId, int? subCategoryId, bool? lowStockOnly});
   Future<Result<InventoryItem>> createItem({
     required int categoryId,
+    int? subCategoryId,
+    int? brandId,
+    String? itemCode,
     required String name,
     required String unit,
     required int initialQuantity,
@@ -26,6 +48,19 @@ abstract interface class InventoryRepository {
     required int reorderLevel,
     required int createdBy,
   });
+  Future<Result<void>> updateItem({
+    required int id,
+    required int categoryId,
+    int? subCategoryId,
+    int? brandId,
+    String? itemCode,
+    required String name,
+    required String unit,
+    required Money unitCost,
+    required Money sellingPrice,
+    required int reorderLevel,
+  });
+  Future<Result<void>> deleteItem(int id);
   Future<Result<List<InventoryItem>>> getLowStockItems();
 
   // Movements (Stock In / Stock Out)
@@ -74,6 +109,34 @@ abstract interface class InventoryRepository {
     required int createdBy,
   });
   Future<Result<List<PurchaseRecord>>> getPurchases({int? supplierId});
+  Future<Result<List<PurchaseLineItem>>> getPurchaseItems(int purchaseId);
+
+  // Sales / POS Orders (Multi-Item Sale with stock deduction, receipt & Cash Book inflow)
+  Future<Result<SaleRecord>> recordSale({
+    required String saleNumber,
+    required String customerName,
+    String? customerPhone,
+    String customerType = 'walk_in',
+    int? studentId,
+    required Money totalAmount,
+    Money discountAmount = const Money(0),
+    required Money netAmount,
+    required Money paidAmount,
+    Money changeAmount = const Money(0),
+    String paymentMode = 'cash',
+    String? notes,
+    required List<({int itemId, int quantity, Money unitCost, Money unitPrice})> items,
+    required int createdBy,
+  });
+  Future<Result<List<SaleRecord>>> getSales({String? customerType, DateTime? startDate, DateTime? endDate});
+  Future<Result<List<SaleLineItem>>> getSaleItems(int saleId);
+  Future<Result<SaleRecord>> recordCustomerUdharPayment({
+    required int saleId,
+    required Money amount,
+    required String paymentMode,
+    String? notes,
+    required int createdBy,
+  });
 
   // Item Issuance (To Students or Staff with optional Fee Voucher charge)
   Future<Result<ItemIssuance>> issueItem({
@@ -101,4 +164,7 @@ abstract interface class InventoryRepository {
 
   // Valuation
   Future<Result<StockValuationReport>> getStockValuation();
+
+  // Reset / Empty All Store Inventory Data
+  Future<Result<void>> clearAllInventoryData();
 }

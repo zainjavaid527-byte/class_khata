@@ -54,3 +54,9 @@ final staffAdvancesListProvider = FutureProvider<List<StaffAdvance>>((ref) async
   final res = await repo.getStaffAdvances();
   return res.fold(onSuccess: (list) => list, onFailure: (f) => throw Exception(f.message));
 });
+
+final staffSalaryStructureProvider = FutureProvider.family<SalaryStructure?, int>((ref, staffId) async {
+  final repo = ref.watch(payrollRepositoryProvider);
+  final res = await repo.getSalaryStructure(staffId);
+  return res.fold(onSuccess: (s) => s, onFailure: (f) => throw Exception(f.message));
+});

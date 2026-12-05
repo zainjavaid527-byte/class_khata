@@ -118,6 +118,7 @@ class _PurchaseFormDialogState extends ConsumerState<PurchaseFormDialog> {
       onSuccess: (_) {
         ref.invalidate(purchasesProvider);
         ref.invalidate(suppliersProvider);
+        ref.invalidate(allInventoryItemsProvider);
         ref.invalidate(inventoryItemsProvider);
         ref.invalidate(inventoryMovementsProvider);
         ref.invalidate(stockValuationProvider);
@@ -134,7 +135,7 @@ class _PurchaseFormDialogState extends ConsumerState<PurchaseFormDialog> {
   @override
   Widget build(BuildContext context) {
     final suppliersAsync = ref.watch(suppliersProvider);
-    final itemsAsync = ref.watch(inventoryItemsProvider);
+    final itemsAsync = ref.watch(allInventoryItemsProvider);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

@@ -28,7 +28,7 @@ class AppConstants {
   // ---------------------------------------------------------------------------
   // Database
   // ---------------------------------------------------------------------------
-  static const int dbSchemaVersion = 1;
+  static const int dbSchemaVersion = 2;
   static const String dbFileName = 'classkhata.db';
   static const String backupDirName = 'backups';
 

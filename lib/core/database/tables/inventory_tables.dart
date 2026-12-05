@@ -6,7 +6,7 @@
 ///   - Stock quantity is never stored as an editable number: derived from
 ///     append-only stock movements (with cached balance updated strictly inside
 ///     the same transaction as the movement).
-///   - Movements track physical flow, purchases, issuances, and shrinkage adjustments.
+///   - Movements track physical flow, purchases, sales, issuances, and shrinkage adjustments.
 library;
 
 import 'package:drift/drift.dart';
@@ -16,7 +16,23 @@ import 'fee_tables.dart';
 import 'payroll_tables.dart';
 
 // ---------------------------------------------------------------------------
-// Inventory Categories
+// Brands (e.g. "Oxford", "Dollar", "Piano", "PCTB")
+// ---------------------------------------------------------------------------
+
+class BrandsTable extends Table {
+  @override
+  String get tableName => 'brands';
+
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 100)();
+  TextColumn get description => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  @ReferenceName('brandsCreated')
+  IntColumn get createdBy => integer().nullable().references(UsersTable, #id)();
+}
+
+// ---------------------------------------------------------------------------
+// Inventory Categories (e.g. "Books", "Stationery", "Uniforms")
 // ---------------------------------------------------------------------------
 
 class InventoryCategoriesTable extends Table {
@@ -24,10 +40,27 @@ class InventoryCategoriesTable extends Table {
   String get tableName => 'inventory_categories';
 
   IntColumn get id => integer().autoIncrement()();
-  TextColumn get name => text().withLength(min: 1, max: 100)(); // e.g. "Stationery", "Books", "Uniforms"
+  TextColumn get name => text().withLength(min: 1, max: 100)();
   TextColumn get description => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   @ReferenceName('invCategoriesCreated')
+  IntColumn get createdBy => integer().nullable().references(UsersTable, #id)();
+}
+
+// ---------------------------------------------------------------------------
+// Inventory Sub-Categories (e.g. "Matric Books", "Notebooks", "Pens & Markers")
+// ---------------------------------------------------------------------------
+
+class InventorySubCategoriesTable extends Table {
+  @override
+  String get tableName => 'inventory_sub_categories';
+
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get categoryId => integer().references(InventoryCategoriesTable, #id)();
+  TextColumn get name => text().withLength(min: 1, max: 100)();
+  TextColumn get description => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  @ReferenceName('invSubCategoriesCreated')
   IntColumn get createdBy => integer().nullable().references(UsersTable, #id)();
 }
 
@@ -41,6 +74,11 @@ class InventoryItemsTable extends Table {
 
   IntColumn get id => integer().autoIncrement()();
   IntColumn get categoryId => integer().references(InventoryCategoriesTable, #id)();
+  @ReferenceName('invItemSubCategory')
+  IntColumn get subCategoryId => integer().nullable().references(InventorySubCategoriesTable, #id)();
+  @ReferenceName('invItemBrand')
+  IntColumn get brandId => integer().nullable().references(BrandsTable, #id)();
+  TextColumn get itemCode => text().nullable()(); // e.g. "ITM-0001"
   TextColumn get name => text().withLength(min: 1, max: 120)(); // e.g. "Mathematics Textbook 9th"
   TextColumn get unit => text().withDefault(const Constant('pcs'))(); // e.g. "pcs", "box", "pack"
   IntColumn get quantityOnHand => integer().withDefault(const Constant(0))();
@@ -66,7 +104,7 @@ class InventoryMovementsTable extends Table {
   TextColumn get movementType => text()();
   IntColumn get quantity => integer()();
   IntColumn get unitCostPaisa => integer().withDefault(const Constant(0))();
-  TextColumn get reason => text()(); // e.g. "Purchase from supplier", "Issued to Class 10", "Damaged"
+  TextColumn get reason => text()(); // e.g. "Purchase from supplier", "Sale to customer", "Damaged"
   TextColumn get referenceNumber => text().nullable()();
   DateTimeColumn get movementDate => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
@@ -156,7 +194,53 @@ class PurchaseItemsTable extends Table {
 }
 
 // ---------------------------------------------------------------------------
-// Item Issuances (To Students or Staff)
+// Sales / POS Orders (Header)
+// ---------------------------------------------------------------------------
+
+class SalesTable extends Table {
+  @override
+  String get tableName => 'sales';
+
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get saleNumber => text().unique()(); // e.g. "INV-0001"
+  TextColumn get customerName => text().withLength(min: 1, max: 120)();
+  TextColumn get customerPhone => text().nullable()();
+  /// 'walk_in', 'student', 'staff'
+  TextColumn get customerType => text().withDefault(const Constant('walk_in'))();
+  @ReferenceName('salesStudent')
+  IntColumn get studentId => integer().nullable().references(StudentsTable, #id)();
+  IntColumn get totalAmountPaisa => integer()(); // gross subtotal
+  IntColumn get discountPaisa => integer().withDefault(const Constant(0))();
+  IntColumn get netAmountPaisa => integer()(); // final total
+  IntColumn get paidAmountPaisa => integer()();
+  IntColumn get changeAmountPaisa => integer().withDefault(const Constant(0))();
+  TextColumn get paymentMode => text().withDefault(const Constant('cash'))();
+  TextColumn get notes => text().nullable()();
+  DateTimeColumn get saleDate => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  @ReferenceName('salesCreated')
+  IntColumn get createdBy => integer().nullable().references(UsersTable, #id)();
+}
+
+// ---------------------------------------------------------------------------
+// Sale Line Items
+// ---------------------------------------------------------------------------
+
+class SaleItemsTable extends Table {
+  @override
+  String get tableName => 'sale_items';
+
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get saleId => integer().references(SalesTable, #id)();
+  IntColumn get itemId => integer().references(InventoryItemsTable, #id)();
+  IntColumn get quantity => integer()();
+  IntColumn get unitCostPaisa => integer().withDefault(const Constant(0))();
+  IntColumn get unitPricePaisa => integer()();
+  IntColumn get totalPaisa => integer()();
+}
+
+// ---------------------------------------------------------------------------
+// Item Issuances (To Students or Staff via Fee Voucher or direct)
 // ---------------------------------------------------------------------------
 
 class ItemIssuancesTable extends Table {

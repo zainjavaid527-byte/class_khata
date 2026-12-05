@@ -11,4 +11,7 @@ abstract interface class SetupRepository {
   /// Runs the full setup: creates the academy profile, admin user, recovery key.
   /// Returns the one-time recovery key string to show the user.
   Future<Result<String>> runSetup(SetupData data);
+
+  /// Resets the database to a fresh state (clears all data and re-seeds default settings).
+  Future<Result<void>> resetDatabase();
 }

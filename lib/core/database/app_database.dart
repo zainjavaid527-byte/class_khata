@@ -53,7 +53,9 @@ part 'app_database.g.dart';
     SalaryStructuresTable,
     PayrollRunsTable,
     StaffAdvancesTable,
+    BrandsTable,
     InventoryCategoriesTable,
+    InventorySubCategoriesTable,
     InventoryItemsTable,
     InventoryMovementsTable,
     StockTakesTable,
@@ -61,6 +63,8 @@ part 'app_database.g.dart';
     SupplierLedgerTable,
     PurchasesTable,
     PurchaseItemsTable,
+    SalesTable,
+    SaleItemsTable,
     ItemIssuancesTable,
   ],
 )
@@ -101,12 +105,20 @@ class AppDatabase extends _$AppDatabase {
         onCreate: (m) async {
           await AppLogger.instance.info('Creating database schema v$schemaVersion');
           await m.createAll();
-          await _seedDefaults();
+          await seedDefaults();
         },
         onUpgrade: (m, from, to) async {
           await AppLogger.instance.info('Migrating database from v$from to v$to');
-          // Future migrations go here as numbered blocks:
-          // if (from < 2) { ... }
+          if (from < 2) {
+            await m.createTable(brandsTable);
+            await m.createTable(inventorySubCategoriesTable);
+            await m.createTable(salesTable);
+            await m.createTable(saleItemsTable);
+            await m.addColumn(inventoryItemsTable, inventoryItemsTable.brandId);
+            await m.addColumn(inventoryItemsTable, inventoryItemsTable.subCategoryId);
+            await m.addColumn(inventoryItemsTable, inventoryItemsTable.itemCode);
+            await seedInventoryDefaults();
+          }
         },
         beforeOpen: (details) async {
           if (details.wasCreated) {
@@ -117,8 +129,8 @@ class AppDatabase extends _$AppDatabase {
         },
       );
 
-  /// Seeds initial settings and defaults on first run.
-  Future<void> _seedDefaults() async {
+  /// Seeds initial settings and defaults on first run or database reset.
+  Future<void> seedDefaults() async {
     // Language default: English
     await into(settingsTable).insert(
       SettingsTableCompanion.insert(key: 'language', value: 'en'),
@@ -135,6 +147,82 @@ class AppDatabase extends _$AppDatabase {
     await into(settingsTable).insert(
       SettingsTableCompanion.insert(key: 'auto_backup_enabled', value: 'true'),
     );
+
+    await seedInventoryDefaults();
+  }
+
+  /// Seeds standard professional Brands, Categories, and Sub-Categories.
+  Future<void> seedInventoryDefaults() async {
+    final existingBrands = await select(brandsTable).get();
+    if (existingBrands.isEmpty) {
+      final defaultBrands = [
+        'Oxford University Press',
+        'Punjab Curriculum & Textbook Board (PCTB)',
+        'Dollar Stationery',
+        'Piano (Sayyed Engineers)',
+        'Bahadur Pens',
+        'Dux Stationery',
+        'Camlin',
+        'Kangaro',
+        'Generic / School Custom',
+      ];
+      for (final b in defaultBrands) {
+        await into(brandsTable).insert(
+          BrandsTableCompanion.insert(name: b),
+        );
+      }
+    }
+
+    final existingCats = await select(inventoryCategoriesTable).get();
+    if (existingCats.isEmpty) {
+      final categoryTree = <String, List<String>>{
+        'Books & Syllabus': [
+          'Pre-School & KG',
+          'Primary Wing (Class 1-5)',
+          'Middle Wing (Class 6-8)',
+          'Matric Wing (Class 9-10)',
+          'O / A Levels',
+        ],
+        'Stationery': [
+          'Pens, Pencils & Markers',
+          'Notebooks & Registers',
+          'Geometry & Math Instruments',
+          'Sharpeners, Erasers & Rulers',
+          'Exam Boards, Pouches & Files',
+        ],
+        'Uniforms & Badges': [
+          'Summer Uniform Sets',
+          'Winter Sweaters & Blazers',
+          'School Ties, Badges & Belts',
+          'Socks, Caps & Scarves',
+          'Sports Kits & Tracksuits',
+        ],
+        'Art, Craft & Lab': [
+          'Drawing Books & Color Sets',
+          'Science Lab Consumables',
+          'Craft Sheets, Clay & Adhesives',
+        ],
+        'Exam & Office Supplies': [
+          'Student Answer Sheets & Copies',
+          'Roll Number Slips & Folders',
+          'Certificate & Award Covers',
+        ],
+      };
+
+      for (final entry in categoryTree.entries) {
+        final catId = await into(inventoryCategoriesTable).insert(
+          InventoryCategoriesTableCompanion.insert(name: entry.key),
+        );
+        for (final sub in entry.value) {
+          await into(inventorySubCategoriesTable).insert(
+            InventorySubCategoriesTableCompanion.insert(
+              categoryId: catId,
+              name: sub,
+            ),
+          );
+        }
+      }
+    }
   }
 
   Future<void> _runIntegrityCheck() async {

@@ -14,6 +14,58 @@ class InventoryRepositoryImpl implements InventoryRepository {
   const InventoryRepositoryImpl(this._dao);
   final InventoryDao _dao;
 
+  // ---------------------------------------------------------------------------
+  // Brands
+  // ---------------------------------------------------------------------------
+
+  @override
+  Future<Result<List<Brand>>> getBrands() async {
+    try {
+      final rows = await _dao.getBrands();
+      final list = rows.map((r) => Brand(id: r.id, name: r.name, description: r.description)).toList();
+      return Success(list);
+    } catch (e, st) {
+      await AppLogger.instance.error('getBrands error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not fetch brands.', technicalDetail: e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<Brand>> createBrand({
+    required String name,
+    String? description,
+    required int createdBy,
+  }) async {
+    try {
+      final id = await _dao.insertBrand(
+        BrandsTableCompanion.insert(
+          name: name,
+          description: Value(description),
+          createdBy: Value(createdBy),
+        ),
+      );
+      return Success(Brand(id: id, name: name, description: description));
+    } catch (e, st) {
+      await AppLogger.instance.error('createBrand error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not create brand.', technicalDetail: e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<void>> deleteBrand(int id) async {
+    try {
+      await _dao.deleteBrand(id);
+      return const Success(null);
+    } catch (e, st) {
+      await AppLogger.instance.error('deleteBrand error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not delete brand.', technicalDetail: e.toString()));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Categories & Sub-Categories
+  // ---------------------------------------------------------------------------
+
   @override
   Future<Result<List<InventoryCategory>>> getCategories() async {
     try {
@@ -54,17 +106,113 @@ class InventoryRepositoryImpl implements InventoryRepository {
   }
 
   @override
-  Future<Result<List<InventoryItem>>> getItems({int? categoryId, bool? lowStockOnly}) async {
+  Future<Result<void>> deleteCategory(int id) async {
     try {
-      final rows = await _dao.getItems(categoryId: categoryId, lowStockOnly: lowStockOnly);
+      await _dao.deleteCategory(id);
+      return const Success(null);
+    } catch (e, st) {
+      await AppLogger.instance.error('deleteCategory error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not delete category.', technicalDetail: e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<List<InventorySubCategory>>> getSubCategories({int? categoryId}) async {
+    try {
+      final rows = await _dao.getSubCategories(categoryId: categoryId);
+      final list = rows
+          .map((r) => InventorySubCategory(
+                id: r.id,
+                categoryId: r.categoryId,
+                name: r.name,
+                description: r.description,
+              ))
+          .toList();
+      return Success(list);
+    } catch (e, st) {
+      await AppLogger.instance.error('getSubCategories error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not fetch sub-categories.', technicalDetail: e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<InventorySubCategory>> createSubCategory({
+    required int categoryId,
+    required String name,
+    String? description,
+    required int createdBy,
+  }) async {
+    try {
+      final id = await _dao.insertSubCategory(
+        InventorySubCategoriesTableCompanion.insert(
+          categoryId: categoryId,
+          name: name,
+          description: Value(description),
+          createdBy: Value(createdBy),
+        ),
+      );
+      return Success(InventorySubCategory(
+        id: id,
+        categoryId: categoryId,
+        name: name,
+        description: description,
+      ));
+    } catch (e, st) {
+      await AppLogger.instance.error('createSubCategory error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not create sub-category.', technicalDetail: e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<void>> deleteSubCategory(int id) async {
+    try {
+      await _dao.deleteSubCategory(id);
+      return const Success(null);
+    } catch (e, st) {
+      await AppLogger.instance.error('deleteSubCategory error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not delete sub-category.', technicalDetail: e.toString()));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Items Catalog
+  // ---------------------------------------------------------------------------
+
+  @override
+  Future<Result<List<InventoryItem>>> getItems({
+    int? categoryId,
+    int? brandId,
+    int? subCategoryId,
+    bool? lowStockOnly,
+  }) async {
+    try {
+      var rows = await _dao.getItems(categoryId: categoryId, lowStockOnly: lowStockOnly);
+      if (brandId != null) {
+        rows = rows.where((r) => r.brandId == brandId).toList();
+      }
+      if (subCategoryId != null) {
+        rows = rows.where((r) => r.subCategoryId == subCategoryId).toList();
+      }
+
       final categories = await _dao.getCategories();
       final catMap = {for (final c in categories) c.id: c.name};
+
+      final brands = await _dao.getBrands();
+      final brandMap = {for (final b in brands) b.id: b.name};
+
+      final subCats = await _dao.getSubCategories();
+      final subCatMap = {for (final s in subCats) s.id: s.name};
 
       final list = rows
           .map((r) => InventoryItem(
                 id: r.id,
                 categoryId: r.categoryId,
                 categoryName: catMap[r.categoryId] ?? 'General',
+                subCategoryId: r.subCategoryId,
+                subCategoryName: r.subCategoryId != null ? subCatMap[r.subCategoryId] : null,
+                brandId: r.brandId,
+                brandName: r.brandId != null ? brandMap[r.brandId] : null,
+                itemCode: r.itemCode,
                 name: r.name,
                 unit: r.unit,
                 quantityOnHand: r.quantityOnHand,
@@ -83,6 +231,9 @@ class InventoryRepositoryImpl implements InventoryRepository {
   @override
   Future<Result<InventoryItem>> createItem({
     required int categoryId,
+    int? subCategoryId,
+    int? brandId,
+    String? itemCode,
     required String name,
     required String unit,
     required int initialQuantity,
@@ -95,6 +246,9 @@ class InventoryRepositoryImpl implements InventoryRepository {
       final id = await _dao.insertItem(
         InventoryItemsTableCompanion.insert(
           categoryId: categoryId,
+          subCategoryId: Value(subCategoryId),
+          brandId: Value(brandId),
+          itemCode: Value(itemCode),
           name: name,
           unit: Value(unit),
           quantityOnHand: Value(initialQuantity),
@@ -105,13 +259,33 @@ class InventoryRepositoryImpl implements InventoryRepository {
         ),
       );
 
+      if (initialQuantity > 0) {
+        await _dao.recordMovementTransaction(
+          itemId: id,
+          movementType: 'in',
+          quantity: initialQuantity,
+          unitCostPaisa: unitCost.paisa,
+          reason: 'Initial opening stock',
+          createdBy: createdBy,
+        );
+      }
+
       final categories = await _dao.getCategories();
-      final catName = categories.firstWhere((c) => c.id == categoryId, orElse: () => categories.first).name;
+      final cat = categories.where((c) => c.id == categoryId).firstOrNull;
+      final brands = await _dao.getBrands();
+      final brand = brands.where((b) => b.id == brandId).firstOrNull;
+      final subCats = await _dao.getSubCategories();
+      final subCat = subCats.where((s) => s.id == subCategoryId).firstOrNull;
 
       return Success(InventoryItem(
         id: id,
         categoryId: categoryId,
-        categoryName: catName,
+        categoryName: cat?.name ?? 'General',
+        subCategoryId: subCategoryId,
+        subCategoryName: subCat?.name,
+        brandId: brandId,
+        brandName: brand?.name,
+        itemCode: itemCode,
         name: name,
         unit: unit,
         quantityOnHand: initialQuantity,
@@ -121,36 +295,64 @@ class InventoryRepositoryImpl implements InventoryRepository {
       ));
     } catch (e, st) {
       await AppLogger.instance.error('createItem error', error: e, stack: st);
-      return Failure(DatabaseFailure('Could not create item.', technicalDetail: e.toString()));
+      return Failure(DatabaseFailure('Could not create inventory item.', technicalDetail: e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<void>> updateItem({
+    required int id,
+    required int categoryId,
+    int? subCategoryId,
+    int? brandId,
+    String? itemCode,
+    required String name,
+    required String unit,
+    required Money unitCost,
+    required Money sellingPrice,
+    required int reorderLevel,
+  }) async {
+    try {
+      await _dao.updateItem(
+        id,
+        InventoryItemsTableCompanion(
+          categoryId: Value(categoryId),
+          subCategoryId: Value(subCategoryId),
+          brandId: Value(brandId),
+          itemCode: Value(itemCode),
+          name: Value(name),
+          unit: Value(unit),
+          unitCostPaisa: Value(unitCost.paisa),
+          sellingPricePaisa: Value(sellingPrice.paisa),
+          reorderLevel: Value(reorderLevel),
+        ),
+      );
+      return const Success(null);
+    } catch (e, st) {
+      await AppLogger.instance.error('updateItem error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not update inventory item.', technicalDetail: e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<void>> deleteItem(int id) async {
+    try {
+      await _dao.deleteItem(id);
+      return const Success(null);
+    } catch (e, st) {
+      await AppLogger.instance.error('deleteItem error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not delete inventory item.', technicalDetail: e.toString()));
     }
   }
 
   @override
   Future<Result<List<InventoryItem>>> getLowStockItems() async {
-    try {
-      final rows = await _dao.getLowStockItems();
-      final categories = await _dao.getCategories();
-      final catMap = {for (final c in categories) c.id: c.name};
-
-      final list = rows
-          .map((r) => InventoryItem(
-                id: r.id,
-                categoryId: r.categoryId,
-                categoryName: catMap[r.categoryId] ?? 'General',
-                name: r.name,
-                unit: r.unit,
-                quantityOnHand: r.quantityOnHand,
-                unitCost: Money.fromPaisa(r.unitCostPaisa),
-                sellingPrice: Money.fromPaisa(r.sellingPricePaisa),
-                reorderLevel: r.reorderLevel,
-              ))
-          .toList();
-      return Success(list);
-    } catch (e, st) {
-      await AppLogger.instance.error('getLowStockItems error', error: e, stack: st);
-      return Failure(DatabaseFailure('Could not fetch low stock alerts.', technicalDetail: e.toString()));
-    }
+    return getItems(lowStockOnly: true);
   }
+
+  // ---------------------------------------------------------------------------
+  // Stock Movements
+  // ---------------------------------------------------------------------------
 
   @override
   Future<Result<InventoryMovement>> recordMovement({
@@ -188,7 +390,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
       ));
     } catch (e, st) {
       await AppLogger.instance.error('recordMovement error', error: e, stack: st);
-      return Failure(DatabaseFailure('Could not record movement: ${e.toString()}'));
+      return Failure(DatabaseFailure('Could not record stock movement: ${e.toString()}'));
     }
   }
 
@@ -197,7 +399,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
     try {
       final rows = await _dao.getMovements(itemId: itemId);
       final items = await _dao.getItems();
-      final itemMap = {for (final i in items) i.id: i.name};
+      final itemMap = {for (final it in items) it.id: it.name};
 
       final list = rows
           .map((r) => InventoryMovement(
@@ -215,9 +417,13 @@ class InventoryRepositoryImpl implements InventoryRepository {
       return Success(list);
     } catch (e, st) {
       await AppLogger.instance.error('getMovements error', error: e, stack: st);
-      return Failure(DatabaseFailure('Could not fetch movements.', technicalDetail: e.toString()));
+      return Failure(DatabaseFailure('Could not fetch stock movements.', technicalDetail: e.toString()));
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Suppliers & Supplier Ledger
+  // ---------------------------------------------------------------------------
 
   @override
   Future<Result<List<Supplier>>> getSuppliers() async {
@@ -265,6 +471,19 @@ class InventoryRepositoryImpl implements InventoryRepository {
           createdBy: Value(createdBy),
         ),
       );
+
+      if (openingBalance.paisa > 0) {
+        await _dao.db.into(_dao.db.supplierLedgerTable).insert(
+              SupplierLedgerTableCompanion.insert(
+                supplierId: id,
+                transactionType: 'opening_balance',
+                amountPaisa: openingBalance.paisa,
+                referenceNumber: const Value('OPENING-BAL'),
+                notes: const Value('Opening credit balance'),
+                createdBy: Value(createdBy),
+              ),
+            );
+      }
 
       return Success(Supplier(
         id: id,
@@ -325,9 +544,13 @@ class InventoryRepositoryImpl implements InventoryRepository {
       return const Success(null);
     } catch (e, st) {
       await AppLogger.instance.error('recordSupplierPayment error', error: e, stack: st);
-      return Failure(DatabaseFailure('Could not record supplier payment: ${e.toString()}'));
+      return Failure(DatabaseFailure('Could not record payment to supplier: ${e.toString()}'));
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Purchases
+  // ---------------------------------------------------------------------------
 
   @override
   Future<Result<PurchaseRecord>> recordPurchase({
@@ -341,18 +564,18 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required int createdBy,
   }) async {
     try {
-      final rawItems = items
-          .map((i) => (
-                itemId: i.itemId,
-                quantity: i.quantity,
-                unitCostPaisa: i.unitCost.paisa,
+      final mappedItems = items
+          .map((it) => (
+                itemId: it.itemId,
+                quantity: it.quantity,
+                unitCostPaisa: it.unitCost.paisa,
               ))
           .toList();
 
-      final purchase = await _dao.recordPurchaseTransaction(
+      final purchaseRow = await _dao.recordPurchaseTransaction(
         purchaseNumber: purchaseNumber,
         supplierId: supplierId,
-        items: rawItems,
+        items: mappedItems,
         paidAmountPaisa: paidAmount.paisa,
         paymentMode: paymentMode,
         invoiceNumber: invoiceNumber,
@@ -361,34 +584,34 @@ class InventoryRepositoryImpl implements InventoryRepository {
       );
 
       final supplier = await _dao.getSupplierById(supplierId);
-      final purchaseLineRows = await _dao.getPurchaseItems(purchase.id);
-      final itemCatalog = await _dao.getItems();
-      final itemMap = {for (final it in itemCatalog) it.id: it.name};
+      final rawItems = await _dao.getPurchaseItems(purchaseRow.id);
+      final allItems = await _dao.getItems();
+      final itemMap = {for (final it in allItems) it.id: it.name};
 
-      final lines = purchaseLineRows
-          .map((r) => PurchaseLineItem(
-                id: r.id,
-                purchaseId: r.purchaseId,
-                itemId: r.itemId,
-                itemName: itemMap[r.itemId] ?? 'Item #${r.itemId}',
-                quantity: r.quantity,
-                unitCost: Money.fromPaisa(r.unitCostPaisa),
-                totalCost: Money.fromPaisa(r.totalCostPaisa),
+      final lineItems = rawItems
+          .map((it) => PurchaseLineItem(
+                id: it.id,
+                purchaseId: it.purchaseId,
+                itemId: it.itemId,
+                itemName: itemMap[it.itemId] ?? 'Item #${it.itemId}',
+                quantity: it.quantity,
+                unitCost: Money.fromPaisa(it.unitCostPaisa),
+                totalCost: Money.fromPaisa(it.totalCostPaisa),
               ))
           .toList();
 
       return Success(PurchaseRecord(
-        id: purchase.id,
-        purchaseNumber: purchase.purchaseNumber,
-        supplierId: purchase.supplierId,
+        id: purchaseRow.id,
+        purchaseNumber: purchaseRow.purchaseNumber,
+        supplierId: purchaseRow.supplierId,
         supplierName: supplier.name,
-        totalAmount: Money.fromPaisa(purchase.totalAmountPaisa),
-        paidAmount: Money.fromPaisa(purchase.paidAmountPaisa),
-        paymentMode: purchase.paymentMode,
-        invoiceNumber: purchase.invoiceNumber,
-        notes: purchase.notes,
-        purchaseDate: purchase.purchaseDate,
-        items: lines,
+        totalAmount: Money.fromPaisa(purchaseRow.totalAmountPaisa),
+        paidAmount: Money.fromPaisa(purchaseRow.paidAmountPaisa),
+        paymentMode: purchaseRow.paymentMode,
+        invoiceNumber: purchaseRow.invoiceNumber,
+        notes: purchaseRow.notes,
+        purchaseDate: purchaseRow.purchaseDate,
+        items: lineItems,
       ));
     } catch (e, st) {
       await AppLogger.instance.error('recordPurchase error', error: e, stack: st);
@@ -401,7 +624,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
     try {
       final rows = await _dao.getPurchases(supplierId: supplierId);
       final suppliers = await _dao.getSuppliers();
-      final supMap = {for (final s in suppliers) s.id: s.name};
+      final supplierMap = {for (final s in suppliers) s.id: s.name};
 
       final list = <PurchaseRecord>[];
       for (final r in rows) {
@@ -409,7 +632,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
           id: r.id,
           purchaseNumber: r.purchaseNumber,
           supplierId: r.supplierId,
-          supplierName: supMap[r.supplierId] ?? 'Supplier #${r.supplierId}',
+          supplierName: supplierMap[r.supplierId] ?? 'Supplier #${r.supplierId}',
           totalAmount: Money.fromPaisa(r.totalAmountPaisa),
           paidAmount: Money.fromPaisa(r.paidAmountPaisa),
           paymentMode: r.paymentMode,
@@ -424,6 +647,235 @@ class InventoryRepositoryImpl implements InventoryRepository {
       return Failure(DatabaseFailure('Could not fetch purchases.', technicalDetail: e.toString()));
     }
   }
+
+  @override
+  Future<Result<List<PurchaseLineItem>>> getPurchaseItems(int purchaseId) async {
+    try {
+      final rawItems = await _dao.getPurchaseItems(purchaseId);
+      final allItems = await _dao.getItems();
+      final itemMap = {for (final it in allItems) it.id: it.name};
+
+      final list = rawItems
+          .map((it) => PurchaseLineItem(
+                id: it.id,
+                purchaseId: it.purchaseId,
+                itemId: it.itemId,
+                itemName: itemMap[it.itemId] ?? 'Item #${it.itemId}',
+                quantity: it.quantity,
+                unitCost: Money.fromPaisa(it.unitCostPaisa),
+                totalCost: Money.fromPaisa(it.totalCostPaisa),
+              ))
+          .toList();
+      return Success(list);
+    } catch (e, st) {
+      await AppLogger.instance.error('getPurchaseItems error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not fetch purchase items.', technicalDetail: e.toString()));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sales / POS Orders
+  // ---------------------------------------------------------------------------
+
+  @override
+  Future<Result<SaleRecord>> recordSale({
+    required String saleNumber,
+    required String customerName,
+    String? customerPhone,
+    String customerType = 'walk_in',
+    int? studentId,
+    required Money totalAmount,
+    Money discountAmount = const Money(0),
+    required Money netAmount,
+    required Money paidAmount,
+    Money changeAmount = const Money(0),
+    String paymentMode = 'cash',
+    String? notes,
+    required List<({int itemId, int quantity, Money unitCost, Money unitPrice})> items,
+    required int createdBy,
+  }) async {
+    try {
+      final mappedItems = items
+          .map((it) => (
+                itemId: it.itemId,
+                quantity: it.quantity,
+                unitCostPaisa: it.unitCost.paisa,
+                unitPricePaisa: it.unitPrice.paisa,
+              ))
+          .toList();
+
+      final saleRow = await _dao.recordSaleTransaction(
+        saleNumber: saleNumber,
+        customerName: customerName,
+        customerPhone: customerPhone,
+        customerType: customerType,
+        studentId: studentId,
+        totalAmountPaisa: totalAmount.paisa,
+        discountPaisa: discountAmount.paisa,
+        netAmountPaisa: netAmount.paisa,
+        paidAmountPaisa: paidAmount.paisa,
+        changeAmountPaisa: changeAmount.paisa,
+        paymentMode: paymentMode,
+        notes: notes,
+        items: mappedItems,
+        createdBy: createdBy,
+      );
+
+      final rawItems = await _dao.getSaleItems(saleRow.id);
+      final allItems = await _dao.getItems();
+      final itemMap = {for (final it in allItems) it.id: it.name};
+
+      final lineItems = rawItems
+          .map((it) => SaleLineItem(
+                id: it.id,
+                saleId: it.saleId,
+                itemId: it.itemId,
+                itemName: itemMap[it.itemId] ?? 'Item #${it.itemId}',
+                quantity: it.quantity,
+                unitCost: Money.fromPaisa(it.unitCostPaisa),
+                unitPrice: Money.fromPaisa(it.unitPricePaisa),
+                totalAmount: Money.fromPaisa(it.totalPaisa),
+              ))
+          .toList();
+
+      return Success(SaleRecord(
+        id: saleRow.id,
+        saleNumber: saleRow.saleNumber,
+        customerName: saleRow.customerName,
+        customerPhone: saleRow.customerPhone,
+        customerType: saleRow.customerType,
+        studentId: saleRow.studentId,
+        totalAmount: Money.fromPaisa(saleRow.totalAmountPaisa),
+        discountAmount: Money.fromPaisa(saleRow.discountPaisa),
+        netAmount: Money.fromPaisa(saleRow.netAmountPaisa),
+        paidAmount: Money.fromPaisa(saleRow.paidAmountPaisa),
+        changeAmount: Money.fromPaisa(saleRow.changeAmountPaisa),
+        paymentMode: saleRow.paymentMode,
+        notes: saleRow.notes,
+        saleDate: saleRow.saleDate,
+        items: lineItems,
+      ));
+    } catch (e, st) {
+      await AppLogger.instance.error('recordSale error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not record sale: ${e.toString()}'));
+    }
+  }
+
+  @override
+  Future<Result<List<SaleRecord>>> getSales({String? customerType, DateTime? startDate, DateTime? endDate}) async {
+    try {
+      final rows = await _dao.getSales(customerType: customerType, startDate: startDate, endDate: endDate);
+      final list = rows
+          .map((r) => SaleRecord(
+                id: r.id,
+                saleNumber: r.saleNumber,
+                customerName: r.customerName,
+                customerPhone: r.customerPhone,
+                customerType: r.customerType,
+                studentId: r.studentId,
+                totalAmount: Money.fromPaisa(r.totalAmountPaisa),
+                discountAmount: Money.fromPaisa(r.discountPaisa),
+                netAmount: Money.fromPaisa(r.netAmountPaisa),
+                paidAmount: Money.fromPaisa(r.paidAmountPaisa),
+                changeAmount: Money.fromPaisa(r.changeAmountPaisa),
+                paymentMode: r.paymentMode,
+                notes: r.notes,
+                saleDate: r.saleDate,
+              ))
+          .toList();
+      return Success(list);
+    } catch (e, st) {
+      await AppLogger.instance.error('getSales error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not fetch sales.', technicalDetail: e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<List<SaleLineItem>>> getSaleItems(int saleId) async {
+    try {
+      final rows = await _dao.getSaleItems(saleId);
+      final allItems = await _dao.getItems();
+      final itemMap = {for (final it in allItems) it.id: it.name};
+
+      final list = rows
+          .map((r) => SaleLineItem(
+                id: r.id,
+                saleId: r.saleId,
+                itemId: r.itemId,
+                itemName: itemMap[r.itemId] ?? 'Item #${r.itemId}',
+                quantity: r.quantity,
+                unitCost: Money.fromPaisa(r.unitCostPaisa),
+                unitPrice: Money.fromPaisa(r.unitPricePaisa),
+                totalAmount: Money.fromPaisa(r.totalPaisa),
+              ))
+          .toList();
+      return Success(list);
+    } catch (e, st) {
+      await AppLogger.instance.error('getSaleItems error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not fetch sale line items.', technicalDetail: e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<SaleRecord>> recordCustomerUdharPayment({
+    required int saleId,
+    required Money amount,
+    required String paymentMode,
+    String? notes,
+    required int createdBy,
+  }) async {
+    try {
+      final saleRow = await _dao.recordCustomerUdharPayment(
+        saleId: saleId,
+        amountPaisa: amount.paisa,
+        paymentMode: paymentMode,
+        notes: notes,
+        createdBy: createdBy,
+      );
+
+      final rawItems = await _dao.getSaleItems(saleRow.id);
+      final allItems = await _dao.getItems();
+      final itemMap = {for (final it in allItems) it.id: it.name};
+
+      final lineItems = rawItems
+          .map((it) => SaleLineItem(
+                id: it.id,
+                saleId: it.saleId,
+                itemId: it.itemId,
+                itemName: itemMap[it.itemId] ?? 'Item #${it.itemId}',
+                quantity: it.quantity,
+                unitCost: Money.fromPaisa(it.unitCostPaisa),
+                unitPrice: Money.fromPaisa(it.unitPricePaisa),
+                totalAmount: Money.fromPaisa(it.totalPaisa),
+              ))
+          .toList();
+
+      return Success(SaleRecord(
+        id: saleRow.id,
+        saleNumber: saleRow.saleNumber,
+        customerName: saleRow.customerName,
+        customerPhone: saleRow.customerPhone,
+        customerType: saleRow.customerType,
+        studentId: saleRow.studentId,
+        totalAmount: Money.fromPaisa(saleRow.totalAmountPaisa),
+        discountAmount: Money.fromPaisa(saleRow.discountPaisa),
+        netAmount: Money.fromPaisa(saleRow.netAmountPaisa),
+        paidAmount: Money.fromPaisa(saleRow.paidAmountPaisa),
+        changeAmount: Money.fromPaisa(saleRow.changeAmountPaisa),
+        paymentMode: saleRow.paymentMode,
+        notes: saleRow.notes,
+        saleDate: saleRow.saleDate,
+        items: lineItems,
+      ));
+    } catch (e, st) {
+      await AppLogger.instance.error('recordCustomerUdharPayment error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not record udhaar payment: ${e.toString()}'));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Item Issuances
+  // ---------------------------------------------------------------------------
 
   @override
   Future<Result<ItemIssuance>> issueItem({
@@ -453,6 +905,17 @@ class InventoryRepositoryImpl implements InventoryRepository {
       );
 
       final item = await _dao.getItemById(itemId);
+      String? studentName;
+      String? staffName;
+
+      if (studentId != null) {
+        final st = await (_dao.db.select(_dao.db.studentsTable)..where((t) => t.id.equals(studentId))).getSingleOrNull();
+        studentName = st?.name;
+      }
+      if (staffId != null) {
+        final sp = await (_dao.db.select(_dao.db.staffMembersTable)..where((t) => t.id.equals(staffId))).getSingleOrNull();
+        staffName = sp?.name;
+      }
 
       return Success(ItemIssuance(
         id: row.id,
@@ -462,7 +925,9 @@ class InventoryRepositoryImpl implements InventoryRepository {
         unitPrice: Money.fromPaisa(row.unitPricePaisa),
         recipientType: row.recipientType,
         studentId: row.studentId,
+        studentName: studentName,
         staffId: row.staffId,
+        staffName: staffName,
         feeVoucherId: row.feeVoucherId,
         reason: row.reason,
         issuedDate: row.issuedDate,
@@ -478,7 +943,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
     try {
       final rows = await _dao.getItemIssuances(itemId: itemId, studentId: studentId, staffId: staffId);
       final items = await _dao.getItems();
-      final itemMap = {for (final i in items) i.id: i.name};
+      final itemMap = {for (final it in items) it.id: it.name};
 
       final list = rows
           .map((r) => ItemIssuance(
@@ -501,6 +966,10 @@ class InventoryRepositoryImpl implements InventoryRepository {
       return Failure(DatabaseFailure('Could not fetch issuances.', technicalDetail: e.toString()));
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Stock-Take Reconciliation
+  // ---------------------------------------------------------------------------
 
   @override
   Future<Result<({StockTakeRecord? record, bool requiresApproval, int? approvalId})>> reconcileStock({
@@ -544,12 +1013,22 @@ class InventoryRepositoryImpl implements InventoryRepository {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Valuation Report
+  // ---------------------------------------------------------------------------
+
   @override
   Future<Result<StockValuationReport>> getStockValuation() async {
     try {
       final items = await _dao.getItems();
       final categories = await _dao.getCategories();
       final catMap = {for (final c in categories) c.id: c.name};
+
+      final brands = await _dao.getBrands();
+      final brandMap = {for (final b in brands) b.id: b.name};
+
+      final subCats = await _dao.getSubCategories();
+      final subCatMap = {for (final s in subCats) s.id: s.name};
 
       int totalValuationPaisa = 0;
       int lowStockCount = 0;
@@ -565,6 +1044,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
           itemId: item.id,
           itemName: item.name,
           categoryName: catMap[item.categoryId] ?? 'General',
+          brandName: item.brandId != null ? brandMap[item.brandId] : null,
+          subCategoryName: item.subCategoryId != null ? subCatMap[item.subCategoryId] : null,
           unit: item.unit,
           quantityOnHand: item.quantityOnHand,
           unitCost: Money.fromPaisa(item.unitCostPaisa),
@@ -583,6 +1064,17 @@ class InventoryRepositoryImpl implements InventoryRepository {
     } catch (e, st) {
       await AppLogger.instance.error('getStockValuation error', error: e, stack: st);
       return Failure(DatabaseFailure('Could not compute stock valuation: ${e.toString()}'));
+    }
+  }
+
+  @override
+  Future<Result<void>> clearAllInventoryData() async {
+    try {
+      await _dao.clearAllInventoryData();
+      return const Success(null);
+    } catch (e, st) {
+      await AppLogger.instance.error('clearAllInventoryData error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not clear inventory data: ${e.toString()}'));
     }
   }
 }

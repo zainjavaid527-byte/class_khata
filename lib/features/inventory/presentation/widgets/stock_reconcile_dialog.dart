@@ -69,6 +69,7 @@ class _StockReconcileDialogState extends ConsumerState<StockReconcileDialog> {
 
     res.fold(
       onSuccess: (data) {
+        ref.invalidate(allInventoryItemsProvider);
         ref.invalidate(inventoryItemsProvider);
         ref.invalidate(inventoryMovementsProvider);
         ref.invalidate(stockValuationProvider);
@@ -92,7 +93,7 @@ class _StockReconcileDialogState extends ConsumerState<StockReconcileDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final itemsAsync = ref.watch(inventoryItemsProvider);
+    final itemsAsync = ref.watch(allInventoryItemsProvider);
 
     final actualParsed = int.tryParse(_actualQtyCtrl.text.trim());
     final discrepancy = actualParsed != null ? actualParsed - _currentRecordedQty : 0;

@@ -50,57 +50,67 @@ class _FeesPageState extends ConsumerState<FeesPage> with SingleTickerProviderSt
 
     return Scaffold(
       body: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header & Action Bar
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // Header & Action Bar (Responsive Wrap)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       'Fee Management',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: headingColor),
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: headingColor),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       'Vouchers, 3-step fee collection, receipts, and 30/60/90 days aging.',
-                      style: TextStyle(color: textMutedColor, fontSize: 13),
+                      style: TextStyle(color: textMutedColor, fontSize: 12),
                     ),
                   ],
                 ),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     ElevatedButton.icon(
-                      icon: const Icon(Icons.campaign, size: 16),
-                      label: const Text('10th Dues Reminders'),
+                      icon: const Icon(Icons.campaign, size: 15),
+                      label: const Text('10th Dues Reminders', style: TextStyle(fontSize: 12)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.warning,
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: () => showDialog(
                         context: context,
                         builder: (_) => const FeeDuesBroadcastDialog(),
                       ),
                     ),
-                    const SizedBox(width: 10),
                     OutlinedButton.icon(
-                      icon: const Icon(Icons.receipt, size: 16),
-                      label: const Text('Generate Vouchers'),
+                      icon: const Icon(Icons.receipt, size: 15),
+                      label: const Text('Generate Vouchers', style: TextStyle(fontSize: 12)),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: isDark ? AppColors.darkBorder : AppColors.accent),
                         foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.accent,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: () => showDialog(
                         context: context,
                         builder: (_) => const VoucherGenerateDialog(),
                       ),
                     ),
-                    const SizedBox(width: 10),
                     PrimaryButton(
                       label: 'Collect Fee',
                       icon: Icons.payments,
@@ -113,10 +123,11 @@ class _FeesPageState extends ConsumerState<FeesPage> with SingleTickerProviderSt
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
 
             // Tab bar
             Container(
+              height: 38,
               decoration: BoxDecoration(border: Border(bottom: BorderSide(color: borderColor))),
               child: TabBar(
                 controller: _tabController,
@@ -125,7 +136,7 @@ class _FeesPageState extends ConsumerState<FeesPage> with SingleTickerProviderSt
                 labelColor: isDark ? AppColors.accentLight : AppColors.accent,
                 unselectedLabelColor: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                 indicatorColor: isDark ? AppColors.accentLight : AppColors.accent,
-                indicatorWeight: 3,
+                indicatorWeight: 2.5,
                 tabs: const [
                   Tab(text: 'Vouchers & Ledger'),
                   Tab(text: 'Defaulter Aging (30/60/90d)'),
@@ -133,7 +144,7 @@ class _FeesPageState extends ConsumerState<FeesPage> with SingleTickerProviderSt
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
 
             // Tab Views
             Expanded(
@@ -266,20 +277,31 @@ class _FeesPageState extends ConsumerState<FeesPage> with SingleTickerProviderSt
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Filter bar
+        // Filter bar (Responsive Wrap)
         Card(
+          margin: EdgeInsets.zero,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
+                SizedBox(
+                  width: 220,
+                  height: 38,
                   child: academicDataAsync.when(
                     data: (data) => DropdownButtonFormField<int?>(
                       initialValue: filterState.batchId,
-                      decoration: const InputDecoration(labelText: 'Filter Batch'),
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Filter Batch',
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      ),
                       items: [
-                        const DropdownMenuItem(child: Text('All Batches')),
-                        ...data.batches.map((b) => DropdownMenuItem(value: b.id, child: Text(b.name))),
+                        const DropdownMenuItem(child: Text('All Batches', style: TextStyle(fontSize: 12))),
+                        ...data.batches.map((b) => DropdownMenuItem(value: b.id, child: Text(b.name, style: const TextStyle(fontSize: 12)))),
                       ],
                       onChanged: (val) => ref.read(voucherFilterProvider.notifier).setBatchId(val),
                     ),
@@ -287,99 +309,129 @@ class _FeesPageState extends ConsumerState<FeesPage> with SingleTickerProviderSt
                     error: (_, __) => const SizedBox.shrink(),
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
+                SizedBox(
+                  width: 180,
+                  height: 38,
                   child: DropdownButtonFormField<VoucherStatus?>(
                     initialValue: filterState.status,
-                    decoration: const InputDecoration(labelText: 'Status'),
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Status',
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    ),
                     items: const [
-                      DropdownMenuItem(child: Text('All Statuses')),
-                      DropdownMenuItem(value: VoucherStatus.unpaid, child: Text('Unpaid')),
-                      DropdownMenuItem(value: VoucherStatus.partial, child: Text('Partial')),
-                      DropdownMenuItem(value: VoucherStatus.paid, child: Text('Paid')),
-                      DropdownMenuItem(value: VoucherStatus.overdue, child: Text('Overdue')),
+                      DropdownMenuItem(child: Text('All Statuses', style: TextStyle(fontSize: 12))),
+                      DropdownMenuItem(value: VoucherStatus.unpaid, child: Text('Unpaid', style: TextStyle(fontSize: 12))),
+                      DropdownMenuItem(value: VoucherStatus.partial, child: Text('Partial', style: TextStyle(fontSize: 12))),
+                      DropdownMenuItem(value: VoucherStatus.paid, child: Text('Paid', style: TextStyle(fontSize: 12))),
+                      DropdownMenuItem(value: VoucherStatus.overdue, child: Text('Overdue', style: TextStyle(fontSize: 12))),
                     ],
                     onChanged: (val) => ref.read(voucherFilterProvider.notifier).setStatus(val),
                   ),
                 ),
-                if (vouchersAsync.valueOrNull?.isNotEmpty ?? false) ...[
-                  const SizedBox(width: 16),
+                if (vouchersAsync.valueOrNull?.isNotEmpty ?? false)
                   OutlinedButton.icon(
-                    icon: const Icon(Icons.print_outlined, size: 16),
-                    label: Text('Preview All (${vouchersAsync.value!.length})'),
+                    icon: const Icon(Icons.print_outlined, size: 15),
+                    label: Text('Preview All (${vouchersAsync.value!.length})', style: const TextStyle(fontSize: 12)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      minimumSize: Size.zero,
+                    ),
                     onPressed: () => _previewAllVouchers(vouchersAsync.value!),
                   ),
-                ],
               ],
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
 
-        // Vouchers Table
+        // Vouchers Table (Dual-Axis Scrollable)
         Expanded(
           child: Card(
+            margin: EdgeInsets.zero,
             child: vouchersAsync.when(
               data: (vouchers) {
                 if (vouchers.isEmpty) {
                   return const Center(child: Text('No vouchers generated yet. Click "Generate Vouchers" above.'));
                 }
 
-                return SingleChildScrollView(
-                  child: DataTable(
-                    columns: const [
-                      DataColumn(label: Text('Voucher #')),
-                      DataColumn(label: Text('Month')),
-                      DataColumn(label: Text('Due Date')),
-                      DataColumn(label: Text('Base Fee')),
-                      DataColumn(label: Text('Carry Over')),
-                      DataColumn(label: Text('Total Due')),
-                      DataColumn(label: Text('Paid')),
-                      DataColumn(label: Text('Status')),
-                      DataColumn(label: Text('Action')),
-                    ],
-                    rows: vouchers.map((v) {
-                      return DataRow(
-                        cells: [
-                          DataCell(Text(v.voucherNumber, style: const TextStyle(fontWeight: FontWeight.bold))),
-                          DataCell(Text(v.monthYear)),
-                          DataCell(Text('${v.dueDate.day}/${v.dueDate.month}/${v.dueDate.year}')),
-                          DataCell(Text(v.baseAmount.format())),
-                          DataCell(Text(v.carryForward.isZero ? '-' : v.carryForward.format())),
-                          DataCell(Text(v.totalDue.format(), style: const TextStyle(fontWeight: FontWeight.bold))),
-                          DataCell(Text(v.amountPaid.format())),
-                          DataCell(
-                            StatusBadge(
-                              type: switch (v.status) {
-                                VoucherStatus.paid => StatusBadgeType.paid,
-                                VoucherStatus.partial => StatusBadgeType.partial,
-                                VoucherStatus.overdue => StatusBadgeType.overdue,
-                                _ => StatusBadgeType.pending,
-                              },
-                              label: v.status.name.toUpperCase(),
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    return Scrollbar(
+                      thumbVisibility: true,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.vertical,
+                        child: Scrollbar(
+                          thumbVisibility: true,
+                          notificationPredicate: (notif) => notif.depth == 1,
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                              child: DataTable(
+                                headingRowHeight: 38,
+                                dataRowMinHeight: 40,
+                                dataRowMaxHeight: 44,
+                                columns: const [
+                                  DataColumn(label: Text('Voucher #')),
+                                  DataColumn(label: Text('Month')),
+                                  DataColumn(label: Text('Due Date')),
+                                  DataColumn(label: Text('Base Fee')),
+                                  DataColumn(label: Text('Carry Over')),
+                                  DataColumn(label: Text('Total Due')),
+                                  DataColumn(label: Text('Paid')),
+                                  DataColumn(label: Text('Status')),
+                                  DataColumn(label: Text('Action')),
+                                ],
+                                rows: vouchers.map((v) {
+                                  return DataRow(
+                                    cells: [
+                                      DataCell(Text(v.voucherNumber, style: const TextStyle(fontWeight: FontWeight.bold))),
+                                      DataCell(Text(v.monthYear)),
+                                      DataCell(Text('${v.dueDate.day}/${v.dueDate.month}/${v.dueDate.year}')),
+                                      DataCell(Text(v.baseAmount.format())),
+                                      DataCell(Text(v.carryForward.isZero ? '-' : v.carryForward.format())),
+                                      DataCell(Text(v.totalDue.format(), style: const TextStyle(fontWeight: FontWeight.bold))),
+                                      DataCell(Text(v.amountPaid.format())),
+                                      DataCell(
+                                        StatusBadge(
+                                          type: switch (v.status) {
+                                            VoucherStatus.paid => StatusBadgeType.paid,
+                                            VoucherStatus.partial => StatusBadgeType.partial,
+                                            VoucherStatus.overdue => StatusBadgeType.overdue,
+                                            _ => StatusBadgeType.pending,
+                                          },
+                                          label: v.status.name.toUpperCase(),
+                                        ),
+                                      ),
+                                      DataCell(
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              icon: const Icon(Icons.print_outlined, size: 18, color: AppColors.accent),
+                                              tooltip: 'Preview & Print 2-Copy Voucher (School & Student)',
+                                              onPressed: () => _previewVoucher(v),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(Icons.share, size: 18, color: Color(0xFF25D366)),
+                                              tooltip: 'Send WhatsApp Digital Receipt with Calculations',
+                                              onPressed: () => _shareVoucherWhatsApp(v),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                }).toList(),
+                              ),
                             ),
                           ),
-                          DataCell(
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  icon: const Icon(Icons.print_outlined, size: 18, color: AppColors.accent),
-                                  tooltip: 'Preview & Print 2-Copy Voucher (School & Student)',
-                                  onPressed: () => _previewVoucher(v),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.share, size: 18, color: Color(0xFF25D366)),
-                                  tooltip: 'Send WhatsApp Digital Receipt with Calculations',
-                                  onPressed: () => _shareVoucherWhatsApp(v),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                    }).toList(),
-                  ),
+                        ),
+                      ),
+                    );
+                  },
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -399,95 +451,127 @@ class _FeesPageState extends ConsumerState<FeesPage> with SingleTickerProviderSt
     final agingAsync = ref.watch(defaulterAgingProvider);
 
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: [
                 const Text(
                   'Defaulter Aging Report (30 / 60 / 90 Days)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
-                Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     ElevatedButton.icon(
-                      icon: const Icon(Icons.campaign, size: 15),
-                      label: const Text('Send 10th Dues Reminders', style: TextStyle(fontSize: 12)),
+                      icon: const Icon(Icons.campaign, size: 14),
+                      label: const Text('Send 10th Dues Reminders', style: TextStyle(fontSize: 11.5)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.warning,
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: () => showDialog(
                         context: context,
                         builder: (_) => const FeeDuesBroadcastDialog(),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     IconButton(
-                      icon: const Icon(Icons.refresh, size: 20),
+                      icon: const Icon(Icons.refresh, size: 18),
+                      tooltip: 'Refresh',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                       onPressed: () => ref.invalidate(defaulterAgingProvider),
                     ),
                   ],
                 ),
               ],
             ),
-            const Divider(),
+            const Divider(height: 12),
             Expanded(
               child: agingAsync.when(
                 data: (records) {
                   if (records.isEmpty) {
                     return const Center(child: Text('No overdue records found. All accounts up to date!'));
                   }
-                  return SingleChildScrollView(
-                    child: DataTable(
-                      columns: const [
-                        DataColumn(label: Text('Roll No')),
-                        DataColumn(label: Text('Student Name')),
-                        DataColumn(label: Text('Batch')),
-                        DataColumn(label: Text('Guardian Phone')),
-                        DataColumn(label: Text('Total Overdue')),
-                        DataColumn(label: Text('Days Overdue')),
-                        DataColumn(label: Text('Aging Category')),
-                      ],
-                      rows: records.map((rec) {
-                        return DataRow(
-                          cells: [
-                            DataCell(Text(rec.rollNumber, style: const TextStyle(fontWeight: FontWeight.bold))),
-                            DataCell(Text(rec.studentName)),
-                            DataCell(Text(rec.batchName)),
-                            DataCell(Text(rec.guardianPhone)),
-                            DataCell(
-                              Text(
-                                rec.totalOverdue.format(),
-                                style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.overdue),
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      return Scrollbar(
+                        thumbVisibility: true,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.vertical,
+                          child: Scrollbar(
+                            thumbVisibility: true,
+                            notificationPredicate: (notif) => notif.depth == 1,
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                                child: DataTable(
+                                  headingRowHeight: 38,
+                                  dataRowMinHeight: 40,
+                                  dataRowMaxHeight: 44,
+                                  columns: const [
+                                    DataColumn(label: Text('Roll No')),
+                                    DataColumn(label: Text('Student Name')),
+                                    DataColumn(label: Text('Batch')),
+                                    DataColumn(label: Text('Guardian Phone')),
+                                    DataColumn(label: Text('Total Overdue')),
+                                    DataColumn(label: Text('Days Overdue')),
+                                    DataColumn(label: Text('Aging Category')),
+                                  ],
+                                  rows: records.map((rec) {
+                                    return DataRow(
+                                      cells: [
+                                        DataCell(Text(rec.rollNumber, style: const TextStyle(fontWeight: FontWeight.bold))),
+                                        DataCell(Text(rec.studentName)),
+                                        DataCell(Text(rec.batchName)),
+                                        DataCell(Text(rec.guardianPhone)),
+                                        DataCell(
+                                          Text(
+                                            rec.totalOverdue.format(),
+                                            style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.overdue),
+                                          ),
+                                        ),
+                                        DataCell(Text('${rec.daysOverdue} days')),
+                                        DataCell(
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: rec.daysOverdue >= 60 ? AppColors.overdueBg : AppColors.pendingBg,
+                                              borderRadius: BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              rec.bucket,
+                                              style: TextStyle(
+                                                color: rec.daysOverdue >= 60 ? AppColors.overdue : AppColors.pending,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  }).toList(),
+                                ),
                               ),
                             ),
-                            DataCell(Text('${rec.daysOverdue} days')),
-                            DataCell(
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: rec.daysOverdue >= 60 ? AppColors.overdueBg : AppColors.pendingBg,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  rec.bucket,
-                                  style: TextStyle(
-                                    color: rec.daysOverdue >= 60 ? AppColors.overdue : AppColors.pending,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      }).toList(),
-                    ),
+                          ),
+                        ),
+                      );
+                    },
                   );
                 },
                 loading: () => const Center(child: CircularProgressIndicator()),

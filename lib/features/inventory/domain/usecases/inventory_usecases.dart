@@ -7,6 +7,10 @@ import '../../../../core/security/permission_service.dart';
 import '../entities/inventory_entities.dart';
 import '../repositories/inventory_repository.dart';
 
+// ---------------------------------------------------------------------------
+// Item Management Use Cases
+// ---------------------------------------------------------------------------
+
 class CreateInventoryItemUseCase {
   const CreateInventoryItemUseCase(this._repository);
   final InventoryRepository _repository;
@@ -14,6 +18,9 @@ class CreateInventoryItemUseCase {
   Future<Result<InventoryItem>> call({
     required Set<Permission> userPermissions,
     required int categoryId,
+    int? subCategoryId,
+    int? brandId,
+    String? itemCode,
     required String name,
     required String unit,
     int initialQuantity = 0,
@@ -42,6 +49,9 @@ class CreateInventoryItemUseCase {
 
     return _repository.createItem(
       categoryId: categoryId,
+      subCategoryId: subCategoryId,
+      brandId: brandId,
+      itemCode: itemCode?.trim().isEmpty ?? true ? null : itemCode!.trim(),
       name: name.trim(),
       unit: unit.trim().isEmpty ? 'pcs' : unit.trim(),
       initialQuantity: initialQuantity,
@@ -52,6 +62,338 @@ class CreateInventoryItemUseCase {
     );
   }
 }
+
+class UpdateInventoryItemUseCase {
+  const UpdateInventoryItemUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<void>> call({
+    required Set<Permission> userPermissions,
+    required int id,
+    required int categoryId,
+    int? subCategoryId,
+    int? brandId,
+    String? itemCode,
+    required String name,
+    required String unit,
+    required Money unitCost,
+    required Money sellingPrice,
+    required int reorderLevel,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryEdit,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    if (name.trim().isEmpty) {
+      return const Failure(ValidationFailure('Item name is required.'));
+    }
+
+    return _repository.updateItem(
+      id: id,
+      categoryId: categoryId,
+      subCategoryId: subCategoryId,
+      brandId: brandId,
+      itemCode: itemCode?.trim().isEmpty ?? true ? null : itemCode!.trim(),
+      name: name.trim(),
+      unit: unit.trim().isEmpty ? 'pcs' : unit.trim(),
+      unitCost: unitCost,
+      sellingPrice: sellingPrice,
+      reorderLevel: reorderLevel < 0 ? 0 : reorderLevel,
+    );
+  }
+}
+
+class DeleteInventoryItemUseCase {
+  const DeleteInventoryItemUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<void>> call({
+    required Set<Permission> userPermissions,
+    required int id,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryEdit,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    return _repository.deleteItem(id);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Brands Use Cases
+// ---------------------------------------------------------------------------
+
+class CreateBrandUseCase {
+  const CreateBrandUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<Brand>> call({
+    required Set<Permission> userPermissions,
+    required String name,
+    String? description,
+    required int createdBy,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryEdit,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    if (name.trim().isEmpty) {
+      return const Failure(ValidationFailure('Brand name is required.'));
+    }
+
+    return _repository.createBrand(
+      name: name.trim(),
+      description: description?.trim().isEmpty ?? true ? null : description!.trim(),
+      createdBy: createdBy,
+    );
+  }
+}
+
+class DeleteBrandUseCase {
+  const DeleteBrandUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<void>> call({
+    required Set<Permission> userPermissions,
+    required int id,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryEdit,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    return _repository.deleteBrand(id);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Categories & Sub-Categories Use Cases
+// ---------------------------------------------------------------------------
+
+class CreateCategoryUseCase {
+  const CreateCategoryUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<InventoryCategory>> call({
+    required Set<Permission> userPermissions,
+    required String name,
+    String? description,
+    required int createdBy,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryEdit,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    if (name.trim().isEmpty) {
+      return const Failure(ValidationFailure('Category name is required.'));
+    }
+
+    return _repository.createCategory(
+      name: name.trim(),
+      description: description?.trim().isEmpty ?? true ? null : description!.trim(),
+      createdBy: createdBy,
+    );
+  }
+}
+
+class DeleteCategoryUseCase {
+  const DeleteCategoryUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<void>> call({
+    required Set<Permission> userPermissions,
+    required int id,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryEdit,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    return _repository.deleteCategory(id);
+  }
+}
+
+class CreateSubCategoryUseCase {
+  const CreateSubCategoryUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<InventorySubCategory>> call({
+    required Set<Permission> userPermissions,
+    required int categoryId,
+    required String name,
+    String? description,
+    required int createdBy,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryEdit,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    if (name.trim().isEmpty) {
+      return const Failure(ValidationFailure('Sub-category name is required.'));
+    }
+
+    return _repository.createSubCategory(
+      categoryId: categoryId,
+      name: name.trim(),
+      description: description?.trim().isEmpty ?? true ? null : description!.trim(),
+      createdBy: createdBy,
+    );
+  }
+}
+
+class DeleteSubCategoryUseCase {
+  const DeleteSubCategoryUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<void>> call({
+    required Set<Permission> userPermissions,
+    required int id,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryEdit,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    return _repository.deleteSubCategory(id);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sales / POS Use Cases
+// ---------------------------------------------------------------------------
+
+class RecordSaleUseCase {
+  const RecordSaleUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<SaleRecord>> call({
+    required Set<Permission> userPermissions,
+    required String saleNumber,
+    required String customerName,
+    String? customerPhone,
+    String customerType = 'walk_in',
+    int? studentId,
+    required Money totalAmount,
+    Money discountAmount = const Money(0),
+    required Money netAmount,
+    required Money paidAmount,
+    Money changeAmount = const Money(0),
+    String paymentMode = 'cash',
+    String? notes,
+    required List<({int itemId, int quantity, Money unitCost, Money unitPrice})> items,
+    required int createdBy,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryStockOut,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    if (saleNumber.trim().isEmpty) {
+      return const Failure(ValidationFailure('Sale invoice number is required.'));
+    }
+    if (customerName.trim().isEmpty) {
+      return const Failure(ValidationFailure('Customer name is required.'));
+    }
+    if (items.isEmpty) {
+      return const Failure(ValidationFailure('At least one item must be added to the sale.'));
+    }
+    for (final it in items) {
+      if (it.quantity <= 0) {
+        return const Failure(ValidationFailure('Item quantity must be greater than zero.'));
+      }
+      if (it.unitPrice.isNegative) {
+        return const Failure(ValidationFailure('Item sale price cannot be negative.'));
+      }
+    }
+
+    return _repository.recordSale(
+      saleNumber: saleNumber.trim(),
+      customerName: customerName.trim(),
+      customerPhone: customerPhone?.trim().isEmpty ?? true ? null : customerPhone!.trim(),
+      customerType: customerType,
+      studentId: studentId,
+      totalAmount: totalAmount,
+      discountAmount: discountAmount,
+      netAmount: netAmount,
+      paidAmount: paidAmount,
+      changeAmount: changeAmount,
+      paymentMode: paymentMode,
+      notes: notes?.trim().isEmpty ?? true ? null : notes!.trim(),
+      items: items,
+      createdBy: createdBy,
+    );
+  }
+}
+
+class RecordCustomerUdharPaymentUseCase {
+  const RecordCustomerUdharPaymentUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<SaleRecord>> call({
+    required Set<Permission> userPermissions,
+    required int saleId,
+    required Money amount,
+    required String paymentMode,
+    String? notes,
+    required int createdBy,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryStockOut,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    if (amount.paisa <= 0) {
+      return const Failure(ValidationFailure('Payment amount must be greater than zero.'));
+    }
+
+    return _repository.recordCustomerUdharPayment(
+      saleId: saleId,
+      amount: amount,
+      paymentMode: paymentMode,
+      notes: notes?.trim().isEmpty ?? true ? null : notes!.trim(),
+      createdBy: createdBy,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stock Movement Use Cases
+// ---------------------------------------------------------------------------
 
 class RecordStockMovementUseCase {
   const RecordStockMovementUseCase(this._repository);
@@ -288,5 +630,24 @@ class GetStockValuationUseCase {
     }
 
     return _repository.getStockValuation();
+  }
+}
+
+class ClearAllInventoryDataUseCase {
+  const ClearAllInventoryDataUseCase(this._repository);
+  final InventoryRepository _repository;
+
+  Future<Result<void>> call({
+    required Set<Permission> userPermissions,
+  }) async {
+    final permCheck = checkPermission(
+      userPermissions: userPermissions,
+      required: Permission.inventoryEdit,
+    );
+    if (permCheck.isFailure) {
+      return Failure(permCheck.fold(onSuccess: (_) => const UnexpectedFailure(''), onFailure: (f) => f));
+    }
+
+    return _repository.clearAllInventoryData();
   }
 }

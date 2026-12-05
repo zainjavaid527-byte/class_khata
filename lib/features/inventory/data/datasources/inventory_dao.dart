@@ -22,7 +22,23 @@ class InventoryDao {
   AppDatabase get db => _db;
 
   // ---------------------------------------------------------------------------
-  // Categories
+  // Brands
+  // ---------------------------------------------------------------------------
+
+  Future<List<BrandsTableData>> getBrands() =>
+      (_db.select(_db.brandsTable)..orderBy([(t) => OrderingTerm.asc(t.name)])).get();
+
+  Future<int> insertBrand(BrandsTableCompanion companion) =>
+      _db.into(_db.brandsTable).insert(companion);
+
+  Future<bool> updateBrand(int id, BrandsTableCompanion companion) =>
+      (_db.update(_db.brandsTable)..where((t) => t.id.equals(id))).write(companion).then((c) => c > 0);
+
+  Future<int> deleteBrand(int id) =>
+      (_db.delete(_db.brandsTable)..where((t) => t.id.equals(id))).go();
+
+  // ---------------------------------------------------------------------------
+  // Categories & Sub-Categories
   // ---------------------------------------------------------------------------
 
   Future<List<InventoryCategoriesTableData>> getCategories() =>
@@ -30,6 +46,30 @@ class InventoryDao {
 
   Future<int> insertCategory(InventoryCategoriesTableCompanion companion) =>
       _db.into(_db.inventoryCategoriesTable).insert(companion);
+
+  Future<bool> updateCategory(int id, InventoryCategoriesTableCompanion companion) =>
+      (_db.update(_db.inventoryCategoriesTable)..where((t) => t.id.equals(id))).write(companion).then((c) => c > 0);
+
+  Future<int> deleteCategory(int id) =>
+      (_db.delete(_db.inventoryCategoriesTable)..where((t) => t.id.equals(id))).go();
+
+  Future<List<InventorySubCategoriesTableData>> getSubCategories({int? categoryId}) {
+    final query = _db.select(_db.inventorySubCategoriesTable);
+    if (categoryId != null) {
+      query.where((t) => t.categoryId.equals(categoryId));
+    }
+    query.orderBy([(t) => OrderingTerm.asc(t.name)]);
+    return query.get();
+  }
+
+  Future<int> insertSubCategory(InventorySubCategoriesTableCompanion companion) =>
+      _db.into(_db.inventorySubCategoriesTable).insert(companion);
+
+  Future<bool> updateSubCategory(int id, InventorySubCategoriesTableCompanion companion) =>
+      (_db.update(_db.inventorySubCategoriesTable)..where((t) => t.id.equals(id))).write(companion).then((c) => c > 0);
+
+  Future<int> deleteSubCategory(int id) =>
+      (_db.delete(_db.inventorySubCategoriesTable)..where((t) => t.id.equals(id))).go();
 
   // ---------------------------------------------------------------------------
   // Items Catalog
@@ -50,6 +90,12 @@ class InventoryDao {
 
   Future<int> insertItem(InventoryItemsTableCompanion companion) =>
       _db.into(_db.inventoryItemsTable).insert(companion);
+
+  Future<bool> updateItem(int id, InventoryItemsTableCompanion companion) =>
+      (_db.update(_db.inventoryItemsTable)..where((t) => t.id.equals(id))).write(companion).then((c) => c > 0);
+
+  Future<int> deleteItem(int id) =>
+      (_db.delete(_db.inventoryItemsTable)..where((t) => t.id.equals(id))).go();
 
   Future<List<InventoryItemsTableData>> getLowStockItems() {
     return (_db.select(_db.inventoryItemsTable)
@@ -400,6 +446,162 @@ class InventoryDao {
       (_db.select(_db.purchaseItemsTable)..where((t) => t.purchaseId.equals(purchaseId))).get();
 
   // ---------------------------------------------------------------------------
+  // Sales / POS Orders (Transactional stock deduction & Cash Book inflow)
+  // ---------------------------------------------------------------------------
+
+  Future<SalesTableData> recordSaleTransaction({
+    required String saleNumber,
+    required String customerName,
+    String? customerPhone,
+    String customerType = 'walk_in',
+    int? studentId,
+    required int totalAmountPaisa,
+    int discountPaisa = 0,
+    required int netAmountPaisa,
+    required int paidAmountPaisa,
+    int changeAmountPaisa = 0,
+    String paymentMode = 'cash',
+    String? notes,
+    required List<({int itemId, int quantity, int unitCostPaisa, int unitPricePaisa})> items,
+    required int createdBy,
+  }) async {
+    return _db.transaction(() async {
+      // 1. Insert Sales header
+      final saleId = await _db.into(_db.salesTable).insert(
+            SalesTableCompanion.insert(
+              saleNumber: saleNumber,
+              customerName: customerName,
+              customerPhone: Value(customerPhone),
+              customerType: Value(customerType),
+              studentId: Value(studentId),
+              totalAmountPaisa: totalAmountPaisa,
+              discountPaisa: Value(discountPaisa),
+              netAmountPaisa: netAmountPaisa,
+              paidAmountPaisa: paidAmountPaisa,
+              changeAmountPaisa: Value(changeAmountPaisa),
+              paymentMode: Value(paymentMode),
+              notes: Value(notes),
+              createdBy: Value(createdBy),
+            ),
+          );
+
+      // 2. Insert line items, deduct stock & record movements
+      for (final it in items) {
+        final lineTotal = it.quantity * it.unitPricePaisa;
+        await _db.into(_db.saleItemsTable).insert(
+              SaleItemsTableCompanion.insert(
+                saleId: saleId,
+                itemId: it.itemId,
+                quantity: it.quantity,
+                unitCostPaisa: Value(it.unitCostPaisa),
+                unitPricePaisa: it.unitPricePaisa,
+                totalPaisa: lineTotal,
+              ),
+            );
+
+        final item = await getItemById(it.itemId);
+        final newQty = item.quantityOnHand - it.quantity;
+
+        // Deduct inventory stock
+        await (_db.update(_db.inventoryItemsTable)..where((t) => t.id.equals(it.itemId))).write(
+          InventoryItemsTableCompanion(
+            quantityOnHand: Value(newQty),
+          ),
+        );
+
+        // Record stock-out movement
+        await _db.into(_db.inventoryMovementsTable).insert(
+              InventoryMovementsTableCompanion.insert(
+                itemId: it.itemId,
+                movementType: 'out',
+                quantity: it.quantity,
+                unitCostPaisa: Value(it.unitCostPaisa),
+                reason: 'Sale: $saleNumber ($customerName)',
+                referenceNumber: Value(saleNumber),
+                createdBy: Value(createdBy),
+              ),
+            );
+      }
+
+      // 3. Insert Cash Book inflow if payment received
+      if (paidAmountPaisa > 0) {
+        await _db.into(_db.cashBookEntriesTable).insert(
+              CashBookEntriesTableCompanion.insert(
+                entryType: 'inflow',
+                category: 'inventory_sale',
+                amountPaisa: paidAmountPaisa,
+                description: 'Store Sale: $saleNumber ($customerName)',
+                paymentMode: Value(paymentMode),
+                referenceId: Value(saleId),
+                createdBy: Value(createdBy),
+              ),
+            );
+      }
+
+      return (_db.select(_db.salesTable)..where((t) => t.id.equals(saleId))).getSingle();
+    });
+  }
+
+  Future<List<SalesTableData>> getSales({String? customerType, DateTime? startDate, DateTime? endDate}) {
+    final query = _db.select(_db.salesTable);
+    if (customerType != null) {
+      query.where((t) => t.customerType.equals(customerType));
+    }
+    if (startDate != null) {
+      query.where((t) => t.saleDate.isBiggerOrEqualValue(startDate));
+    }
+    if (endDate != null) {
+      query.where((t) => t.saleDate.isSmallerOrEqualValue(endDate));
+    }
+    query.orderBy([(t) => OrderingTerm.desc(t.saleDate)]);
+    return query.get();
+  }
+
+  Future<List<SaleItemsTableData>> getSaleItems(int saleId) =>
+      (_db.select(_db.saleItemsTable)..where((t) => t.saleId.equals(saleId))).get();
+
+  Future<SalesTableData> recordCustomerUdharPayment({
+    required int saleId,
+    required int amountPaisa,
+    required String paymentMode,
+    String? notes,
+    required int createdBy,
+  }) async {
+    return _db.transaction(() async {
+      final sale = await (_db.select(_db.salesTable)..where((t) => t.id.equals(saleId))).getSingle();
+      final newPaidPaisa = sale.paidAmountPaisa + amountPaisa;
+
+      final updatedNotes = notes != null && notes.trim().isNotEmpty
+          ? (sale.notes != null ? '${sale.notes}\n${notes.trim()}' : notes.trim())
+          : sale.notes;
+
+      await (_db.update(_db.salesTable)..where((t) => t.id.equals(saleId))).write(
+        SalesTableCompanion(
+          paidAmountPaisa: Value(newPaidPaisa),
+          notes: Value(updatedNotes),
+        ),
+      );
+
+      // Record Cash Book inflow for this udhaar recovery
+      if (amountPaisa > 0) {
+        await _db.into(_db.cashBookEntriesTable).insert(
+              CashBookEntriesTableCompanion.insert(
+                entryType: 'inflow',
+                category: 'inventory_sale_udhar_recovery',
+                amountPaisa: amountPaisa,
+                description: 'Customer Udhar Payment: ${sale.saleNumber} (${sale.customerName})',
+                paymentMode: Value(paymentMode),
+                referenceId: Value(saleId),
+                createdBy: Value(createdBy),
+              ),
+            );
+      }
+
+      return (_db.select(_db.salesTable)..where((t) => t.id.equals(saleId))).getSingle();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Item Issuance (To Students or Staff, with Optional Fee Voucher Linking)
   // ---------------------------------------------------------------------------
 
@@ -523,5 +725,38 @@ class InventoryDao {
       totalItemsCount: items.length,
       lowStockCount: lowStock,
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Database Reset / Empty All Store Inventory Data
+  // ---------------------------------------------------------------------------
+
+  Future<void> clearAllInventoryData() async {
+    return _db.transaction(() async {
+      // 1. Delete sale items and sales orders
+      await _db.delete(_db.saleItemsTable).go();
+      await _db.delete(_db.salesTable).go();
+
+      // 2. Delete purchase items and purchase consignments
+      await _db.delete(_db.purchaseItemsTable).go();
+      await _db.delete(_db.purchasesTable).go();
+
+      // 3. Delete supplier ledger transactions and suppliers
+      await _db.delete(_db.supplierLedgerTable).go();
+      await _db.delete(_db.suppliersTable).go();
+
+      // 4. Delete physical stock movements, stock takes and issuances
+      await _db.delete(_db.stockTakesTable).go();
+      await _db.delete(_db.itemIssuancesTable).go();
+      await _db.delete(_db.inventoryMovementsTable).go();
+
+      // 5. Delete all catalog items
+      await _db.delete(_db.inventoryItemsTable).go();
+
+      // 6. Delete linked Cash Book inflow/outflow entries for purchases and sales
+      await (_db.delete(_db.cashBookEntriesTable)
+            ..where((t) => t.category.equals('inventory') | t.category.equals('inventory_sale')))
+          .go();
+    });
   }
 }

@@ -14,6 +14,8 @@ import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/dashboard/presentation/pages/dashboard_page.dart';
 import '../../features/fees/presentation/pages/fees_page.dart';
 import '../../features/inventory/presentation/pages/inventory_page.dart';
+import '../../features/inventory/presentation/pages/pos_sale_screen.dart';
+import '../../features/inventory/presentation/pages/purchase_order_screen.dart';
 import '../../features/payroll/presentation/pages/payroll_page.dart';
 import '../../features/reports/presentation/pages/reports_page.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
@@ -116,6 +118,14 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: '/change-password',
         builder: (_, __) => const ChangePasswordPage(),
+      ),
+      GoRoute(
+        path: '/inventory/pos',
+        builder: (_, __) => const PosSaleScreen(),
+      ),
+      GoRoute(
+        path: '/inventory/purchase',
+        builder: (_, __) => const PurchaseOrderScreen(),
       ),
 
       // Shell routes (require auth — sidebar layout)

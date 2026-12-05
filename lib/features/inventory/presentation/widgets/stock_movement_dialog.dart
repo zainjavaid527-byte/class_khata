@@ -101,6 +101,7 @@ class _StockMovementDialogState extends ConsumerState<StockMovementDialog> {
 
     res.fold(
       onSuccess: (_) {
+        ref.invalidate(allInventoryItemsProvider);
         ref.invalidate(inventoryItemsProvider);
         ref.invalidate(inventoryMovementsProvider);
         ref.invalidate(stockValuationProvider);
@@ -116,7 +117,7 @@ class _StockMovementDialogState extends ConsumerState<StockMovementDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final itemsAsync = ref.watch(inventoryItemsProvider);
+    final itemsAsync = ref.watch(allInventoryItemsProvider);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

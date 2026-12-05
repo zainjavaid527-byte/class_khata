@@ -43,3 +43,12 @@ class CheckSetupUseCase {
 
   Future<Result<bool>> call() => _repository.isSetupComplete();
 }
+
+/// Reset-database use case.
+class ResetDatabaseUseCase {
+
+  const ResetDatabaseUseCase(this._repository);
+  final SetupRepository _repository;
+
+  Future<Result<void>> call() => _repository.resetDatabase();
+}

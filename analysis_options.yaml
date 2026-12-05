@@ -16,6 +16,9 @@ analyzer:
     - "**/*.g.dart"
     - "**/*.freezed.dart"
     - lib/shared/localization/**
+    - build/**
+    - windows/**
+    - macos/**
 
 linter:
   rules:

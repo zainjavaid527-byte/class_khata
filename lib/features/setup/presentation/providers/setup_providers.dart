@@ -25,3 +25,7 @@ RunSetupUseCase runSetupUseCase(Ref ref) =>
 @riverpod
 CheckSetupUseCase checkSetupUseCase(Ref ref) =>
     CheckSetupUseCase(ref.watch(setupRepositoryProvider));
+
+final resetDatabaseUseCaseProvider = Provider<ResetDatabaseUseCase>((ref) {
+  return ResetDatabaseUseCase(ref.watch(setupRepositoryProvider));
+});

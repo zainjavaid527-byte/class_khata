@@ -31,4 +31,15 @@ class SetupDao {
 
   Future<AcademyProfileTableData?> getAcademy() =>
       _db.select(_db.academyProfileTable).getSingleOrNull();
+
+  Future<void> resetAllData() async {
+    await _db.customStatement('PRAGMA foreign_keys = OFF;');
+    try {
+      for (final table in _db.allTables) {
+        await _db.delete(table).go();
+      }
+    } finally {
+      await _db.customStatement('PRAGMA foreign_keys = ON;');
+    }
+  }
 }

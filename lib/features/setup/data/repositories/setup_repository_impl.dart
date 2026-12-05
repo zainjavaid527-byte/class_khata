@@ -103,6 +103,19 @@ class SetupRepositoryImpl implements SetupRepository {
     }
   }
 
+  @override
+  Future<Result<void>> resetDatabase() async {
+    try {
+      await _dao.resetAllData();
+      await _dao.db.seedDefaults();
+      await AppLogger.instance.info('Database reset to fresh state.');
+      return const Success(null);
+    } catch (e, st) {
+      await AppLogger.instance.error('resetDatabase error', error: e, stack: st);
+      return Failure(DatabaseFailure('Could not reset database.', technicalDetail: e.toString()));
+    }
+  }
+
   /// Generates a human-readable recovery key like: ABCD-EFGH-1234-5678
   String _generateRecoveryKey() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

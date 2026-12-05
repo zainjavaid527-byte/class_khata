@@ -4,13 +4,17 @@ library;
 import 'package:equatable/equatable.dart';
 import '../../../../core/money/money.dart';
 
-class InventoryCategory extends Equatable {
+// ---------------------------------------------------------------------------
+// Brands, Categories & Sub-Categories
+// ---------------------------------------------------------------------------
 
-  const InventoryCategory({
+class Brand extends Equatable {
+  const Brand({
     required this.id,
     required this.name,
     this.description,
   });
+
   final int id;
   final String name;
   final String? description;
@@ -19,12 +23,52 @@ class InventoryCategory extends Equatable {
   List<Object?> get props => [id, name, description];
 }
 
-class InventoryItem extends Equatable {
+class InventoryCategory extends Equatable {
+  const InventoryCategory({
+    required this.id,
+    required this.name,
+    this.description,
+  });
 
+  final int id;
+  final String name;
+  final String? description;
+
+  @override
+  List<Object?> get props => [id, name, description];
+}
+
+class InventorySubCategory extends Equatable {
+  const InventorySubCategory({
+    required this.id,
+    required this.categoryId,
+    required this.name,
+    this.description,
+  });
+
+  final int id;
+  final int categoryId;
+  final String name;
+  final String? description;
+
+  @override
+  List<Object?> get props => [id, categoryId, name, description];
+}
+
+// ---------------------------------------------------------------------------
+// Inventory Items
+// ---------------------------------------------------------------------------
+
+class InventoryItem extends Equatable {
   const InventoryItem({
     required this.id,
     required this.categoryId,
     required this.categoryName,
+    this.subCategoryId,
+    this.subCategoryName,
+    this.brandId,
+    this.brandName,
+    this.itemCode,
     required this.name,
     required this.unit,
     required this.quantityOnHand,
@@ -32,9 +76,15 @@ class InventoryItem extends Equatable {
     this.sellingPrice = const Money(0),
     required this.reorderLevel,
   });
+
   final int id;
   final int categoryId;
   final String categoryName;
+  final int? subCategoryId;
+  final String? subCategoryName;
+  final int? brandId;
+  final String? brandName;
+  final String? itemCode;
   final String name;
   final String unit; // 'pcs', 'box', 'pack'
   final int quantityOnHand;
@@ -50,6 +100,11 @@ class InventoryItem extends Equatable {
         id,
         categoryId,
         categoryName,
+        subCategoryId,
+        subCategoryName,
+        brandId,
+        brandName,
+        itemCode,
         name,
         unit,
         quantityOnHand,
@@ -60,7 +115,6 @@ class InventoryItem extends Equatable {
 }
 
 class InventoryMovement extends Equatable {
-
   const InventoryMovement({
     required this.id,
     required this.itemId,
@@ -72,6 +126,7 @@ class InventoryMovement extends Equatable {
     this.referenceNumber,
     required this.movementDate,
   });
+
   final int id;
   final int itemId;
   final String itemName;
@@ -100,7 +155,6 @@ class InventoryMovement extends Equatable {
 }
 
 class StockTakeRecord extends Equatable {
-
   const StockTakeRecord({
     required this.id,
     required this.itemId,
@@ -111,6 +165,7 @@ class StockTakeRecord extends Equatable {
     this.reason,
     required this.reconciledAt,
   });
+
   final int id;
   final int itemId;
   final String itemName;
@@ -140,7 +195,6 @@ class StockTakeRecord extends Equatable {
 // ---------------------------------------------------------------------------
 
 class Supplier extends Equatable {
-
   const Supplier({
     required this.id,
     required this.name,
@@ -151,6 +205,7 @@ class Supplier extends Equatable {
     required this.openingBalance,
     required this.currentBalance,
   });
+
   final int id;
   final String name;
   final String? contactPerson;
@@ -174,7 +229,6 @@ class Supplier extends Equatable {
 }
 
 class SupplierLedgerEntry extends Equatable {
-
   const SupplierLedgerEntry({
     required this.id,
     required this.supplierId,
@@ -184,6 +238,7 @@ class SupplierLedgerEntry extends Equatable {
     this.notes,
     required this.transactionDate,
   });
+
   final int id;
   final int supplierId;
   final String transactionType; // 'purchase', 'payment', 'return', 'opening_balance'
@@ -212,7 +267,6 @@ class SupplierLedgerEntry extends Equatable {
 // ---------------------------------------------------------------------------
 
 class PurchaseLineItem extends Equatable {
-
   const PurchaseLineItem({
     required this.id,
     required this.purchaseId,
@@ -222,6 +276,7 @@ class PurchaseLineItem extends Equatable {
     required this.unitCost,
     required this.totalCost,
   });
+
   final int id;
   final int purchaseId;
   final int itemId;
@@ -243,7 +298,6 @@ class PurchaseLineItem extends Equatable {
 }
 
 class PurchaseRecord extends Equatable {
-
   const PurchaseRecord({
     required this.id,
     required this.purchaseNumber,
@@ -257,6 +311,7 @@ class PurchaseRecord extends Equatable {
     required this.purchaseDate,
     this.items = const [],
   });
+
   final int id;
   final String purchaseNumber;
   final int supplierId;
@@ -270,6 +325,9 @@ class PurchaseRecord extends Equatable {
   final List<PurchaseLineItem> items;
 
   Money get balanceDue => totalAmount - paidAmount;
+  bool get isFullPaid => balanceDue.paisa == 0;
+  bool get isFullUdhar => paidAmount.paisa == 0;
+  bool get isPartialUdhar => paidAmount.paisa > 0 && balanceDue.paisa > 0;
 
   @override
   List<Object?> get props => [
@@ -288,11 +346,115 @@ class PurchaseRecord extends Equatable {
 }
 
 // ---------------------------------------------------------------------------
+// Sales / POS Orders & Line Items
+// ---------------------------------------------------------------------------
+
+class SaleLineItem extends Equatable {
+  const SaleLineItem({
+    required this.id,
+    required this.saleId,
+    required this.itemId,
+    required this.itemName,
+    required this.quantity,
+    required this.unitCost,
+    required this.unitPrice,
+    required this.totalAmount,
+  });
+
+  final int id;
+  final int saleId;
+  final int itemId;
+  final String itemName;
+  final int quantity;
+  final Money unitCost;
+  final Money unitPrice;
+  final Money totalAmount;
+
+  @override
+  List<Object?> get props => [
+        id,
+        saleId,
+        itemId,
+        itemName,
+        quantity,
+        unitCost,
+        unitPrice,
+        totalAmount,
+      ];
+}
+
+class SaleRecord extends Equatable {
+  const SaleRecord({
+    required this.id,
+    required this.saleNumber,
+    required this.customerName,
+    this.customerPhone,
+    required this.customerType,
+    this.studentId,
+    this.studentName,
+    required this.totalAmount,
+    required this.discountAmount,
+    required this.netAmount,
+    required this.paidAmount,
+    required this.changeAmount,
+    required this.paymentMode,
+    this.notes,
+    required this.saleDate,
+    this.items = const [],
+  });
+
+  final int id;
+  final String saleNumber;
+  final String customerName;
+  final String? customerPhone;
+  final String customerType; // 'walk_in', 'student', 'staff'
+  final int? studentId;
+  final String? studentName;
+  final Money totalAmount;
+  final Money discountAmount;
+  final Money netAmount;
+  final Money paidAmount;
+  final Money changeAmount;
+  final String paymentMode;
+  final String? notes;
+  final DateTime saleDate;
+  final List<SaleLineItem> items;
+
+  Money get dueAmount {
+    final diff = netAmount.paisa - paidAmount.paisa;
+    return diff > 0 ? Money.fromPaisa(diff) : const Money(0);
+  }
+
+  bool get isFullPaid => dueAmount.paisa == 0;
+  bool get isFullUdhar => paidAmount.paisa == 0;
+  bool get isPartialUdhar => !isFullPaid && !isFullUdhar;
+
+  @override
+  List<Object?> get props => [
+        id,
+        saleNumber,
+        customerName,
+        customerPhone,
+        customerType,
+        studentId,
+        studentName,
+        totalAmount,
+        discountAmount,
+        netAmount,
+        paidAmount,
+        changeAmount,
+        paymentMode,
+        notes,
+        saleDate,
+        items,
+      ];
+}
+
+// ---------------------------------------------------------------------------
 // Item Issuances
 // ---------------------------------------------------------------------------
 
 class ItemIssuance extends Equatable {
-
   const ItemIssuance({
     required this.id,
     required this.itemId,
@@ -308,6 +470,7 @@ class ItemIssuance extends Equatable {
     required this.reason,
     required this.issuedDate,
   });
+
   final int id;
   final int itemId;
   final String itemName;
@@ -347,11 +510,12 @@ class ItemIssuance extends Equatable {
 // ---------------------------------------------------------------------------
 
 class StockValuationItem extends Equatable {
-
   const StockValuationItem({
     required this.itemId,
     required this.itemName,
     required this.categoryName,
+    this.brandName,
+    this.subCategoryName,
     required this.unit,
     required this.quantityOnHand,
     required this.unitCost,
@@ -359,9 +523,12 @@ class StockValuationItem extends Equatable {
     required this.reorderLevel,
     required this.isLowStock,
   });
+
   final int itemId;
   final String itemName;
   final String categoryName;
+  final String? brandName;
+  final String? subCategoryName;
   final String unit;
   final int quantityOnHand;
   final Money unitCost;
@@ -374,6 +541,8 @@ class StockValuationItem extends Equatable {
         itemId,
         itemName,
         categoryName,
+        brandName,
+        subCategoryName,
         unit,
         quantityOnHand,
         unitCost,
@@ -384,13 +553,13 @@ class StockValuationItem extends Equatable {
 }
 
 class StockValuationReport extends Equatable {
-
   const StockValuationReport({
     required this.items,
     required this.totalInventoryValue,
     required this.totalItemsCount,
     required this.lowStockCount,
   });
+
   final List<StockValuationItem> items;
   final Money totalInventoryValue;
   final int totalItemsCount;
