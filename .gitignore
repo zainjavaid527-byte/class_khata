@@ -53,6 +53,7 @@ app.*.map.json
 *.cert
 *.pfx
 *.p12
+tools/generate_license.dart
 
 # Database & Local Data Protection
 *.db

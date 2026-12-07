@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../tools/generate_license.dart';
+import 'test_license_helper.dart';
 
 void main() {
   testWidgets(
@@ -22,6 +22,7 @@ void main() {
     late AppDatabase db;
     late Directory tempDir;
     late LicensingRepositoryImpl repo;
+    final testKeys = generateTestRsaKeyPair();
 
     // Seed expired trial using real SQLite + disk anchor inside runAsync
     await tester.runAsync(() async {
@@ -31,6 +32,7 @@ void main() {
         db,
         mockMachineId: 'TEST-DEVICE-001',
         overrideStorageDir: tempDir,
+        overridePublicKey: testKeys.publicKey,
       );
       final eightDaysAgo = DateTime.now().subtract(const Duration(days: 8));
       await repo.getLicenseInfo(overrideNow: eightDaysAgo);
@@ -76,7 +78,8 @@ void main() {
     expect(find.text('Copy Device ID'), findsOneWidget);
 
     // Paste valid key generated for this exact Device ID and tap Activate
-    final validKey = generateSignedLicenseKey(
+    final validKey = generateTestSignedLicenseKey(
+      privateKey: testKeys.privateKey,
       machineId: repo.machineId,
       academyName: 'Greenfield Grammar School',
     );

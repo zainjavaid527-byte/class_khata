@@ -24,11 +24,14 @@ class LicensingRepositoryImpl implements LicensingRepository {
     this._db, {
     String? mockMachineId,
     Directory? overrideStorageDir,
+    RSAPublicKey? overridePublicKey,
   })  : _mockMachineId = mockMachineId,
-        _overrideStorageDir = overrideStorageDir;
+        _overrideStorageDir = overrideStorageDir,
+        _overridePublicKey = overridePublicKey;
   final AppDatabase _db;
   final String? _mockMachineId;
   final Directory? _overrideStorageDir;
+  final RSAPublicKey? _overridePublicKey;
 
   static const String _trialSalt = 'CK_TRIAL_SECURITY_SALT_2026';
 
@@ -427,9 +430,9 @@ class LicensingRepositoryImpl implements LicensingRepository {
       final payloadBytes = base64Url.decode(base64.normalize(payloadB64));
       final signatureBytes = base64Url.decode(base64.normalize(signatureB64));
 
-      // 1. Verify signature with embedded Public Key
+      // 1. Verify signature with embedded Public Key (or test override key)
       final verifier = RSASigner(SHA256Digest(), '0609608648016503040201');
-      verifier.init(false, PublicKeyParameter<RSAPublicKey>(LicensingPublicKey.key));
+      verifier.init(false, PublicKeyParameter<RSAPublicKey>(_overridePublicKey ?? LicensingPublicKey.key));
 
       final isValid = verifier.verifySignature(
         Uint8List.fromList(payloadBytes),

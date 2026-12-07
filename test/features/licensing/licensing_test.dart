@@ -9,12 +9,19 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../tools/generate_license.dart';
+import 'package:pointycastle/export.dart';
+
+import 'test_license_helper.dart';
 
 void main() {
   late AppDatabase db;
   late Directory tempDir;
+  late ({RSAPublicKey publicKey, RSAPrivateKey privateKey}) testKeys;
   const mockMid = 'CK-1111-2222-3333';
+
+  setUpAll(() {
+    testKeys = generateTestRsaKeyPair();
+  });
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -103,10 +110,12 @@ void main() {
         db,
         mockMachineId: mockMid,
         overrideStorageDir: tempDir,
+        overridePublicKey: testKeys.publicKey,
       );
 
-      // Generate genuine signed license token using offline tool
-      final token = generateSignedLicenseKey(
+      // Generate genuine signed license token using ephemeral test keypair
+      final token = generateTestSignedLicenseKey(
+        privateKey: testKeys.privateKey,
         machineId: repo.machineId,
         academyName: 'Army Public School',
       );
@@ -130,11 +139,13 @@ void main() {
         db,
         mockMachineId: mockMid,
         overrideStorageDir: tempDir,
+        overridePublicKey: testKeys.publicKey,
       );
 
       // Token generated for a different PC
       const differentMid = 'CK-9999-8888-7777';
-      final foreignToken = generateSignedLicenseKey(
+      final foreignToken = generateTestSignedLicenseKey(
+        privateKey: testKeys.privateKey,
         machineId: differentMid,
         academyName: 'Other Academy',
       );
@@ -150,9 +161,11 @@ void main() {
         db,
         mockMachineId: mockMid,
         overrideStorageDir: tempDir,
+        overridePublicKey: testKeys.publicKey,
       );
 
-      final validToken = generateSignedLicenseKey(
+      final validToken = generateTestSignedLicenseKey(
+        privateKey: testKeys.privateKey,
         machineId: repo.machineId,
         academyName: 'Beaconhouse School System',
       );
