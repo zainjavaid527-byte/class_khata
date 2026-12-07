@@ -9,10 +9,17 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pointycastle/export.dart';
 
 import 'test_license_helper.dart';
 
 void main() {
+  late ({RSAPublicKey publicKey, RSAPrivateKey privateKey}) testKeys;
+
+  setUpAll(() {
+    testKeys = generateTestRsaKeyPair();
+  });
+
   testWidgets(
       'LicenseGate blocks all features after 7-day expiry, displays Device ID, and unlocks on key activation',
       (tester) async {
@@ -22,7 +29,6 @@ void main() {
     late AppDatabase db;
     late Directory tempDir;
     late LicensingRepositoryImpl repo;
-    final testKeys = generateTestRsaKeyPair();
 
     // Seed expired trial using real SQLite + disk anchor inside runAsync
     await tester.runAsync(() async {
@@ -87,10 +93,13 @@ void main() {
     await tester.tap(find.text('Activate License'));
     await tester.pump();
     await tester.runAsync(() async {
-      // Wait for async RSA activation + invalidated licenseInfoProvider reload
-      for (var i = 0; i < 40; i++) {
-        final val = container.read(licenseInfoProvider).valueOrNull;
-        if (val != null && val.isActivated) break;
+      // Wait for async RSA activation + invalidated licenseInfoProvider reload (generous CI timeout)
+      for (var i = 0; i < 400; i++) {
+        final ctrlVal = container.read(licenseControllerProvider).valueOrNull;
+        final infoVal = container.read(licenseInfoProvider).valueOrNull;
+        if (ctrlVal != null && ctrlVal.isActivated && infoVal != null && infoVal.isActivated) {
+          break;
+        }
         await Future<void>.delayed(const Duration(milliseconds: 25));
       }
       await container.read(licenseInfoProvider.future);
